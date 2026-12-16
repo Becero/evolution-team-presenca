@@ -4,3 +4,5 @@ body{background:#eff4f1;color:#103832}header{background:transparent;color:#10383
 .pending,.danger{color:#913916}.pending{font-size:14px}.danger{background:#ffe8de}
 @media(max-width:530px){section{padding:15px}td button{padding:12px 6px;font-size:14px;margin:0}td,th{font-size:14px}table{table-layout:fixed}th:nth-child(2){width:16%}th:nth-child(3){width:21%}.dots{font-size:19px;letter-spacing:2px}}
 .student{display:flex;align-items:center;padding:12px 0;border-bottom:1px solid #dfe9e4}.student>div{flex:1;min-width:0}.student input[type=checkbox]{width:26px;height:26px;accent-color:#164d40;margin-right:16px}.student span,.commit strong{font-size:14px}.commit{position:sticky;top:0;background:white;padding:8px 0;border-bottom:1px solid #ccc;z-index:2}.commit strong{display:inline-block;margin-left:12px}
+#status{min-height:1.6em;margin:10px auto;font-weight:600}
+#status.confirmed{background:#d6f6bd;color:#123a24;border-radius:12px;padding:16px;font-size:22px}

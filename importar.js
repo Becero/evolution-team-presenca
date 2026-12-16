@@ -175,15 +175,18 @@ function attendanceMatch(record,people){
  return {person:null}
 }
 function planAttendance(records,people,logs){
- const keys=new Set(logs.map(l=>l.id+'|'+l.day));
- return records.map(r=>{
-  const match=attendanceMatch(r,people);
-  return Object.assign({},r,match,{newDays:match.blocked?0:r.logs.filter(l=>!match.person||!keys.has(match.person.id+'|'+l.day)).length})
+ const planned=records.map(r=>Object.assign({},r,attendanceMatch(r,people)));
+ const candidates=planned.filter(r=>!r.blocked).flatMap(r=>r.logs.map(l=>Object.assign({},l,{id:r.person?r.person.id:'preview:'+r.id})));
+ const existing=new Set(rawAttendance(logs).map(markKey)),all=normalizeAttendance(logs.concat(candidates));
+ return planned.map(r=>{
+  const id=r.person?r.person.id:'preview:'+r.id;
+  const own=all.filter(l=>l.id===id&&rawAttendance([l]).some(m=>!existing.has(markKey(m))));
+  return Object.assign({},r,{newDays:r.blocked?0:own.filter(l=>rawAttendance([l]).every(m=>!existing.has(markKey(m)))).length})
  })
 }
 function openAttendanceImport(){
  adminPage='data';attendanceImportRows=[];
- view('attendanceImport',button('Voltar aos dados','admin()')+'<section><h1>Importar histórico de presenças</h1><p>Selecione o relatório Excel com a aba Detalhe. Os alunos serão vinculados ao cadastro pelo ID e nome, e cada dia contará uma única presença. As marcações anteriores não serão substituídas.</p><label>Relatório Excel (.xlsx)<input type="file" id="historyXlsx" accept=".xlsx" onchange="readAttendanceFile(this)"></label><div id="historyPreview"></div></section>');
+ view('attendanceImport',button('Voltar aos dados','admin()')+'<section><h1>Importar histórico de presenças</h1><p>Selecione o relatório Excel com a aba Detalhe. Os alunos serão vinculados ao cadastro pelo ID e nome, e cada treino contará uma presença, incluindo manhã, noite e extras. As marcações anteriores não serão substituídas.</p><label>Relatório Excel (.xlsx)<input type="file" id="historyXlsx" accept=".xlsx" onchange="readAttendanceFile(this)"></label><div id="historyPreview"></div></section>');
  resetImportTimer()
 }
 function readAttendanceFile(input){
@@ -201,31 +204,32 @@ function readAttendanceFile(input){
 function previewAttendance(parsed){
  attendanceImportRows=planAttendance(parsed.records,db.people,db.logs).sort((a,b)=>Number(Boolean(b.warning||b.blocked))-Number(Boolean(a.warning||a.blocked)));
  const rows=attendanceImportRows.map((r,i)=>'<tr><td><input type="checkbox" aria-label="Selecionar ID '+esc(r.id)+'" id="historyPick'+i+'" '+(r.blocked?'disabled':r.warning?'':'checked')+' onchange="countAttendanceSelection()"></td><td>'+esc(r.id)+'</td><td>'+esc(r.name)+'</td><td>'+r.logs.length+'</td><td>'+r.newDays+'</td><td><span class="panel-tag '+(r.blocked?'warn':'good')+'">'+(r.blocked?'Bloqueado':r.person?'Vincular':'Novo aluno')+'</span>'+(r.warning||r.blocked?'<small class="panel-sub">'+esc(r.blocked||r.warning)+'</small>':'')+'</td></tr>').join('');
- $('historyPreview').innerHTML='<h2>Conferir importação · '+esc(parsed.period.split('-').reverse().join('/'))+'</h2><p>Registros com avisos ficam desmarcados para revisão. Caso haja vários horários no dia, o primeiro será exibido; os demais serão preservados no registro importado.</p><div class="commit">'+button('Importar selecionados','commitAttendanceImport()','go')+'<strong id="historyCount"></strong></div>'+tableWrap(['','ID','Aluno','Dias na planilha','Novos dias','Ação'],rows);
+ $('historyPreview').innerHTML='<h2>Conferir importação · '+esc(parsed.period.split('-').reverse().join('/'))+'</h2><p>Registros com avisos ficam desmarcados para revisão. Os horários serão separados por treino. Marcações próximas fora da grade serão agrupadas em janelas de 90 minutos; os horários originais serão preservados.</p><div class="commit">'+button('Importar selecionados','commitAttendanceImport()','go')+'<strong id="historyCount"></strong></div>'+tableWrap(['','ID','Aluno','Dias na planilha','Novos treinos estimados','Ação'],rows);
  countAttendanceSelection()
 }
 function countAttendanceSelection(){
  resetImportTimer();
  const selected=attendanceImportRows.filter((r,i)=>!r.blocked&&$('historyPick'+i).checked);
- $('historyCount').textContent=selected.length+' cadastros · '+selected.reduce((n,r)=>n+r.newDays,0)+' novas presenças';
+ $('historyCount').textContent=selected.length+' cadastros · '+selected.reduce((n,r)=>n+r.newDays,0)+' novas presenças estimadas';
 }
 function prepareAttendanceImport(records,base,newId){
- const people=base.people.slice(),logs=base.logs.slice(),keys=new Set(logs.map(l=>l.id+'|'+l.day));let created=0,added=0,skipped=0;
+ const people=base.people.slice(),marks=rawAttendance(base.logs),keys=new Set(marks.map(markKey));let created=0,rawAdded=0,skipped=0;
  for(const r of records){
   const match=attendanceMatch(r,people);if(match.blocked)throw Error('Revise o ID '+r.id+': '+match.blocked);
   let p=match.person;
   if(!p){p={id:newId(),name:r.name,sourceId:r.id};people.push(p);created++}
-  for(const l of r.logs){const k=p.id+'|'+l.day;if(keys.has(k)){skipped++;continue}
-   keys.add(k);logs.push(Object.assign({id:p.id},l));added++}
+  for(const l of rawAttendance(r.logs.map(l=>Object.assign({},l,{id:p.id})))){const k=markKey(l);if(keys.has(k)){skipped++;continue}
+   keys.add(k);marks.push(l);rawAdded++}
  }
- return {next:{people,logs},created,added,skipped}
+ const logs=normalizeAttendance(marks),added=countNewSessions(base.logs,logs);
+ return {next:{people,logs},created,added,skipped,rawAdded}
 }
 function commitAttendanceImport(){run(async()=>{
  if(mode!=='attendanceImport')return;
  const selected=attendanceImportRows.filter((r,i)=>!r.blocked&&$('historyPick'+i).checked);
  if(!selected.length)return msg('Selecione ao menos um registro.');
  const result=prepareAttendanceImport(selected,db,()=>rand(16).join('-'));
- if(!result.created&&!result.added)return msg('Os registros selecionados já estão na base.');
- if(!confirm('Adicionar '+result.created+' aluno(s) e '+result.added+' presença(s)? '+result.skipped+' registros existentes serão preservados.'))return;
- await save(result.next);month=selected.find(r=>r.logs.length)?.logs[0].day.slice(0,7)||month;admin('reports');msg(result.created+' aluno(s) e '+result.added+' presença(s) importados. '+result.skipped+' dias existentes ignorados.');
+ if(!result.created&&!result.rawAdded)return msg('Os registros selecionados já estão na base.');
+ if(!confirm('Adicionar '+result.created+' aluno(s) e '+result.added+' presença(s)? '+result.skipped+' marcações idênticas serão ignoradas; horários existentes serão preservados.'))return;
+ await save(result.next);month=selected.find(r=>r.logs.length)?.logs[0].day.slice(0,7)||month;admin('reports');msg(result.created+' aluno(s) e '+result.added+' presença(s) importados. '+result.skipped+' marcações idênticas ignoradas.');
 })}

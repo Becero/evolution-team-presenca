@@ -30,7 +30,7 @@ export async function throttle(request,env,scope){
 }
 export function originOK(request){const origin=request.headers.get("Origin");return !!origin&&origin===new URL(request.url).origin}
 export async function createPassword(password){
- if(typeof password!=="string"||password.length<12)throw new Error("A senha deve ter pelo menos 12 caracteres.");
+ if(typeof password!=="string"||password.length<8)throw new Error("A senha deve ter pelo menos 8 caracteres.");
  const salt=b64(random(16));return {salt,hash:await passwordHash(password,salt)};
 }
 export async function verifyPassword(password,salt,expected){

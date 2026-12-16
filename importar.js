@@ -46,7 +46,8 @@ function summaryRecords(data){
  return records
 }
 function openImport(){
- view('import',button('Voltar ao painel','admin()')+'<section><h1>Importar alunos</h1><p>Escolha o relatório Excel com a aba Resumo. Apenas o ID e o nome serão lidos para cadastro. O arquivo permanece neste aparelho.</p><label>Relatório Excel (.xlsx)<input type="file" id="xlsx" accept=".xlsx" onchange="readRoster(this)"></label><div id="preview"></div></section>');
+ adminPage="data";
+ view('import',button('Voltar aos dados','admin()')+'<section><h1>Importar alunos</h1><p>Escolha o relatório Excel com a aba Resumo. Apenas o ID e o nome serão lidos para cadastro. O arquivo permanece neste aparelho.</p><label>Relatório Excel (.xlsx)<input type="file" id="xlsx" accept=".xlsx" onchange="readRoster(this)"></label><div id="preview"></div></section>');
  resetImportTimer()
 }
 function resetImportTimer(){clearTimeout(timer);timer=setTimeout(terminal,300000)}
@@ -84,6 +85,6 @@ function commitRoster(){run(async()=>{
  }
  const n=people.length-db.people.length;
  if(!n)return msg('Selecione pelo menos um aluno.');
- await save({people,logs:db.logs});admin();msg(n+' cadastros importados. Abra o perfil de cada aluno para completar o CPF e a facial.')
+ await save({people,logs:db.logs});admin('students');msg(n+' cadastros importados. Abra o perfil de cada aluno para completar o CPF e a facial.')
 })}
 function filterRoster(q){db.people.forEach((p,i)=>$('row'+i).hidden=normalized(p.name+' '+(p.sourceId||'')+' '+(p.registrationNo||'')).indexOf(normalized(q))<0)}

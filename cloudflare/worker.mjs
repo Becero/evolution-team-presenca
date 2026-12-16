@@ -1,0 +1,31 @@
+import {onRequest as base} from "../functions/api/base.js";
+import {onRequestPost as bootstrap} from "../functions/api/auth/bootstrap.js";
+import {onRequestPost as login} from "../functions/api/auth/login.js";
+import {onRequestPost as logout} from "../functions/api/auth/logout.js";
+import {onRequestGet as me} from "../functions/api/auth/me.js";
+import {onRequestGet as teachersGet,onRequestPost as teachersPost} from "../functions/api/auth/teachers.js";
+import {onRequestPost as students} from "../functions/api/auth/students.js";
+import {onRequestPost as studentLogin} from "../functions/api/auth/student-login.js";
+import {bad} from "../functions/_lib/auth.js";
+const routes={
+ "/api/base":{GET:base,PUT:base},
+ "/api/auth/bootstrap":{POST:bootstrap},
+ "/api/auth/login":{POST:login},
+ "/api/auth/logout":{POST:logout},
+ "/api/auth/me":{GET:me},
+ "/api/auth/teachers":{GET:teachersGet,POST:teachersPost},
+ "/api/auth/students":{POST:students},
+ "/api/auth/student-login":{POST:studentLogin}
+};
+export default {async fetch(request,env){
+ const pathname=new URL(request.url).pathname;
+ if(!pathname.startsWith("/api/"))return env.ASSETS.fetch(request);
+ const route=routes[pathname],handler=route?.[request.method];
+ if(!handler)return bad(route?"Método não permitido.":"Rota inexistente.",route?405:404);
+ if(!env.DB)return bad("Banco D1 não configurado.",503);
+ try{return await handler({request,env})}catch(e){
+  // Fail closed; do not expose SQL, personal data, or error internals.
+  console.error("API indisponível:",pathname);
+  return bad("Banco indisponível ou limite gratuito atingido. Nenhum registro foi confirmado.",503)
+ }
+}}

@@ -12,7 +12,7 @@ function unpackCipher(data){return typeof data==='string'?Uint8Array.from(atob(d
 
 async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){msg(e.message||'Falha ao salvar. Confira o espaço disponível.')}finally{busy=false}}
 let demoMode=false;
-function login(){if(mode==="pin"&&!demoMode)return teacherLogout();cloudLogin()}
+function login(){if(mode==="pin"&&offlineOnly)return cloudLogin(false,"terminal",readNavigation());if(mode==="pin"&&!demoMode)return teacherLogout();return cloudLogin()}
 function demo(){clearSyncTimer();demoMode=true;cloudReady=false;db={people:[{name:'Aluno de teste',cpf:'00000000000',id:'demo'}],logs:[]};$('demoHint').textContent='Demonstração · Use 11 zeros e toque em OK';terminal()}
 const adminPages={overview:'Visão geral',students:'Alunos',attendance:'Presenças',reports:'Relatórios',data:'Importação e exportação'};
 let mobileMenuOpen=false,adminPage='overview',attendanceMonth='',attendanceStart='',attendanceEnd='',attendanceMethod='',attendanceSlot='',attendanceQuery='',attendancePage=1,attendancePageSize='15',rosterQuery='',rosterPage=1;
@@ -27,10 +27,10 @@ const navigationSlot=slot+'.navigation';
 let activeStudentId=null;
 function forgetNavigation(){try{sessionStorage.removeItem(navigationSlot)}catch(e){}}
 function rememberNavigation(){
- if(!cloudReady||demoMode||!db)return;
+ if((!cloudReady&&!offlineOnly)||demoMode||!db)return;
  let state;
  if(mode==='pin'||mode==='ok')state={destination:'terminal',camera:mode==='pin'&&continuousCamera};
- else if(panelModes.includes(mode))state={destination:'admin',screen:mode,page:adminPage,studentId:activeStudentId,month,attendanceMonth,attendanceStart,attendanceEnd,attendanceMethod,attendanceSlot,attendancePage:attendanceQuery?1:attendancePage,attendancePageSize,rosterPage:rosterQuery?1:rosterPage};
+ else if(cloudReady&&panelModes.includes(mode))state={destination:'admin',screen:mode,page:adminPage,studentId:activeStudentId,month,attendanceMonth,attendanceStart,attendanceEnd,attendanceMethod,attendanceSlot,attendancePage:attendanceQuery?1:attendancePage,attendancePageSize,rosterPage:rosterQuery?1:rosterPage};
  else return;
  try{sessionStorage.setItem(navigationSlot,JSON.stringify(state))}catch(e){}
 }
@@ -171,7 +171,7 @@ function reportsContent(){
 }
 function dataContent(){
  return panelHeading('Importação e exportação','Gerencie os arquivos e backups da base central.')+
- '<div class="panel-data-grid"><section><h2>Importar alunos</h2><p>Adicione alunos de um arquivo Excel com revisão antes de confirmar.</p>'+button('Importar Excel','openImport()','go')+'</section><section><h2>Importar histórico de presenças</h2><p>Importe a frequência anterior de um relatório Excel com a aba Detalhe.</p>'+button('Importar presenças','openAttendanceImport()','go')+'</section><section><h2>Importar backup</h2><p>Combine registros de um backup protegido com a base atual.</p>'+button('Importar dados antigos','mergePage()')+'</section><section><h2>Exportar backup</h2><p>Baixe uma cópia criptografada dos cadastros e das presenças.</p>'+button('Baixar backup protegido','exportBackupPage()')+'</section><section><h2>Exportar relatórios</h2><p>Escolha o mês e baixe as presenças em CSV para abrir no Excel.</p>'+button('Abrir relatórios','navigateAdmin(\'reports\')')+'</section></div>'
+ '<div class="panel-data-grid"><section><h2>Modo offline neste aparelho</h2><p>Autorize um aparelho da academia para registrar mesmo sem internet. A cópia de identificação fica criptografada neste dispositivo e a autorização vale por até 7 dias desde a última sincronização online.</p>'+button('Preparar uso offline','prepareOfflineTerminal()','go')+button('Desativar modo offline','disableOfflineTerminal()')+'</section><section><h2>Importar alunos</h2><p>Adicione alunos de um arquivo Excel com revisão antes de confirmar.</p>'+button('Importar Excel','openImport()','go')+'</section><section><h2>Importar histórico de presenças</h2><p>Importe a frequência anterior de um relatório Excel com a aba Detalhe.</p>'+button('Importar presenças','openAttendanceImport()','go')+'</section><section><h2>Importar backup</h2><p>Combine registros de um backup protegido com a base atual.</p>'+button('Importar dados antigos','mergePage()')+'</section><section><h2>Exportar backup</h2><p>Baixe uma cópia criptografada dos cadastros e das presenças.</p>'+button('Baixar backup protegido','exportBackupPage()')+'</section><section><h2>Exportar relatórios</h2><p>Escolha o mês e baixe as presenças em CSV para abrir no Excel.</p>'+button('Abrir relatórios','navigateAdmin(\'reports\')')+'</section></div>'
 }
 function resetAdminFilters(){adminPage="overview";rosterQuery="";rosterPage=1;attendanceMonth="";attendanceStart="";attendanceEnd="";attendanceMethod="";attendanceSlot="";attendanceQuery="";attendancePage=1;attendancePageSize="15";month=date().slice(0,7)}
 function admin(page=adminPage){
@@ -233,7 +233,7 @@ function csv(){
  const rows=[['ID/CPF','Nome','Presenças'],...monthlyReport().map(r=>[r.identifier,r.name,r.total])];
  download('\uFEFF'+rows.map(r=>r.map(s=>'"'+String(s).replace(/^([\s]*[=+@-])/,"'$1").replace(/"/g,'""')+'"').join(';')).join('\r\n'),'presenca-'+month+'.csv')
 }
-function terminal(){if(!demoMode&&cloudReady)startSync();if(busy){timer=setTimeout(terminal,400);return}entry='';view('pin','<section class="center"><small>CHECK-IN • JIU-JÍTSU</small><h1>Marque sua presença</h1><p id="activeSession" class="panel-tag good">'+esc(attendanceLabel({sessionId:sessionAt(date(),academyClock().time,db.logs)}))+'</p>'+button('Abrir câmera · reconhecimento facial','camera(-2)','go')+(db.people.some(p=>p.face)?'':'<p class="mini">Nenhuma biometria facial cadastrada ainda. O professor pode cadastrá-la no perfil do aluno.</p>')+'<p>Ou digite os 11 números do seu CPF</p>'+'<div class="dots" id="dots"></div><div class="pad">'+[1,2,3,4,5,6,7,8,9,'⌫',0,'OK'].map((x,i)=>button(x,'tap('+i+')',i===11?'lime':'')).join('')+'</div></section>');dots()}
+function terminal(){if(!demoMode&&(cloudReady||offlineOnly))startSync();if(busy){timer=setTimeout(terminal,400);return}entry='';view('pin','<section class="center"><small>CHECK-IN • JIU-JÍTSU</small><h1>Marque sua presença</h1><p id="activeSession" class="panel-tag good">'+esc(attendanceLabel({sessionId:sessionAt(date(),academyClock().time,db.logs)}))+'</p>'+button('Abrir câmera · reconhecimento facial','camera(-2)','go')+(db.people.some(p=>p.face)?'':'<p class="mini">Nenhuma biometria facial cadastrada ainda. O professor pode cadastrá-la no perfil do aluno.</p>')+'<p>Ou digite os 11 números do seu CPF</p>'+'<div class="dots" id="dots"></div><div class="pad">'+[1,2,3,4,5,6,7,8,9,'⌫',0,'OK'].map((x,i)=>button(x,'tap('+i+')',i===11?'lime':'')).join('')+'</div>'+offlineStatusMarkup()+'</section>');dots();renderOfflineStatus()}
 function dots(){$('dots').textContent='●'.repeat(entry.length)+'○'.repeat(11-entry.length)}
 function tap(i){
  if(busy)return;
@@ -257,16 +257,20 @@ function check(p,method){return run(async()=>{
  fails=0;
  const clock=academyClock(),day=clock.day,time=clock.time,sessionId=sessionAt(day,time,db.logs),label=attendanceLabel({sessionId});
  const dup=db.logs.some(l=>l.id===p.id&&l.day===day&&l.sessionId===sessionId);
- if(!dup)await save({people:db.people,logs:db.logs.concat({id:p.id,day,time,method,sessionId})});
+ let pending=false;
+ if(!dup){const mark={id:p.id,day,time,method,sessionId};if(!demoMode&&(offlinePrepared||offlineOnly))pending=await queueOfflinePresence(mark);else await save({people:db.people,logs:db.logs.concat(mark)})}
+ else if(offlinePrepared||offlineOnly)pending=offlinePending.some(e=>e.mark.id===p.id&&e.mark.day===day&&sessionAt(day,e.mark.time,db.logs)===sessionId);
+ const confirmation=dup?'Presença já registrada':pending?'Presença registrada no aparelho':'Presença confirmada!';
+ const message=confirmation+(pending?' · aguardando sincronização':'');
  if($('activeSession'))$('activeSession').textContent=label;
  if(mode!=='pin'||(keepCamera&&token!==epoch))return;
  if(keepCamera){
   clearTimeout(timer);lastCheckedId=p.id;holdUntil=Date.now()+3000;entry='';dots();
   $('status').className='confirmed';
-  $('status').textContent=(dup?'Presença já registrada':'Presença confirmada!')+' · '+p.name.split(' ')[0]+' · '+label;
+  $('status').textContent=message+' · '+p.name.split(' ')[0]+' · '+label;
   msg('');return
  }
- view('ok','<section class="center"><h1>'+(dup?'Presença já registrada':'Presença confirmada!')+'</h1><p>'+esc(p.name.split(' ')[0])+' · '+esc(label)+' · '+day.split('-').reverse().join('/')+'</p></section>');timer=setTimeout(terminal,3000)
+ view('ok','<section class="center"><h1>'+esc(confirmation)+'</h1>'+(pending?'<p>Aguardando sincronização.</p>':'')+'<p>'+esc(p.name.split(' ')[0])+' · '+esc(label)+' · '+day.split('-').reverse().join('/')+'</p></section>');timer=setTimeout(terminal,3000)
 })}
 function enroll(i){if(confirm('Cadastrar a facial de '+db.people[i].name+'? Confirme a autorização e enquadre somente este aluno.'))camera(i)}
 function models(){if(!loading)loading=new Promise((ok,no)=>{let s=document.createElement('script');s.onload=ok;s.onerror=no;s.src='model/face-api.min.js';document.head.appendChild(s)}).then(()=>Promise.all([faceapi.nets.tinyFaceDetector,faceapi.nets.faceLandmark68TinyNet,faceapi.nets.faceRecognitionNet].map(n=>n.loadFromUri('./model'))));return loading}
@@ -327,6 +331,7 @@ async function camera(i){
   if(epoch===token){stopCam();msg('Não foi possível identificar um único rosto. Tente novamente ou use o CPF.')}
  }catch(e){if(epoch===token){stopCam();loading=null;msg('Câmera ou reconhecimento indisponível. Verifique o Safari, a permissão e a conexão. Use o CPF.')}}
 }
+if(window.addEventListener)window.addEventListener('online',()=>{if(offlineOnly||offlinePending.length)requestOfflineSync()});
 try{if(!githubLanding())resumeNavigation()}catch(e){msg('Abra pelo HTTPS em um Safari com armazenamento e criptografia disponíveis.')}
 
 function decodeBytes(b){return typeof TextDecoder==='undefined'?decodeURIComponent(escape(arr(b).map(x=>String.fromCharCode(x)).join(''))):new TextDecoder().decode(b)}

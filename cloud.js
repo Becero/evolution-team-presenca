@@ -18,7 +18,7 @@ async function encryptSnapshot(next,k,s){
 async function decryptSnapshot(envelope,k){
  const o=JSON.parse(envelope),d=JSON.parse(decodeBytes(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(o.iv)},k,unpackCipher(o.data))));
  if(!Array.isArray(d.people)||!Array.isArray(d.logs))throw Error('Base inválida.');
- d.people.forEach(p=>{delete p.pin});return d
+ d.people.forEach(p=>{delete p.pin});d.logs=normalizeAttendance(d.logs);return d
 }
 async function openSnapshot(envelope,p){
  const salt=JSON.parse(envelope).salt,key=await derive(p,salt),data=await decryptSnapshot(envelope,key);
@@ -51,7 +51,62 @@ async function syncLoop(){
  startSync()
 }
 function equal(a,b){return JSON.stringify(a)===JSON.stringify(b)}
-function logKey(l){return l.id+'|'+l.day}
+// One attendance per student and session; raw marks survive historical regrouping.
+function timeMinutes(t){return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t||''))?Number(t.slice(0,2))*60+Number(t.slice(3)):null}
+function regularSession(day,time){
+ const weekday=new Date(day+'T12:00:00Z').getUTCDay(),m=timeMinutes(time);
+ if(m===null||![1,3,5].includes(weekday))return null;
+ if(m>=390&&m<=510)return 'manha';
+ if(m>=1140&&m<=1260)return 'noite';
+ return null
+}
+function attendanceLabel(l){
+ return l.sessionId==='manha'?'Manhã':l.sessionId==='noite'?'Noite':String(l.sessionId||'').startsWith('extra-')?'Extra · '+l.sessionId.slice(6):'Sem horário'
+}
+function markKey(l){return JSON.stringify([l.id,l.day,l.time||'',l.method||''])}
+function rawAttendance(logs){
+ const out=[],keys=new Set();
+ for(const l of logs||[]){
+  let marks=Array.isArray(l.markDetails)&&l.markDetails.length?l.markDetails:Array.isArray(l.importedTimes)&&l.importedTimes.length?l.importedTimes.map(t=>({time:t,method:l.method||'Importado'})):[{time:l.time||'',method:l.method||''}];
+  for(const m of marks){const row={id:l.id,day:l.day,time:m.time||'',method:m.method||l.method||''},k=markKey(row);if(!keys.has(k)){keys.add(k);out.push(row)}}
+ }
+ return out
+}
+function normalizeAttendance(logs){
+ const raw=rawAttendance(logs).sort((a,b)=>String(a.day).localeCompare(String(b.day))||String(a.time).localeCompare(String(b.time)));
+ const extraByDay=new Map(),group=new Map();
+ for(const m of raw){
+  let sessionId=regularSession(m.day,m.time);
+  const minute=timeMinutes(m.time);
+  if(!sessionId){
+   if(minute===null)sessionId='sem-horario';
+   else{
+    let extra=extraByDay.get(m.day);
+    if(!extra||minute-extra.minute>90){extra={minute,time:m.time};extraByDay.set(m.day,extra)}
+    sessionId='extra-'+extra.time;
+   }
+  }
+  const k=JSON.stringify([m.id,m.day,sessionId]);
+  let l=group.get(k);
+  if(!l){l={id:m.id,day:m.day,time:m.time,method:m.method,sessionId,markDetails:[]};group.set(k,l)}
+  l.markDetails.push({time:m.time,method:m.method});
+  // Keep confirmed live attendance as primary over a later import, while retaining all raw marks.
+  if(l.method==='Importado'&&m.method&&m.method!=='Importado'){l.method=m.method;l.time=m.time}
+ }
+ return Array.from(group.values())
+}
+function logKey(l){return JSON.stringify([l.id,l.day,l.sessionId||regularSession(l.day,l.time)||'sem-horario'])}
+function countNewSessions(before,after){
+ const previous=new Set(rawAttendance(before).map(markKey));
+ return after.filter(l=>rawAttendance([l]).every(m=>!previous.has(markKey(m)))).length
+}
+function sessionAt(day,time,logs){
+ const last=regularSession(day,time);
+ if(last)return last;
+ const minute=timeMinutes(time);if(minute===null)return 'sem-horario';
+ const extras=(logs||[]).filter(l=>l.day===day&&String(l.sessionId||'').startsWith('extra-')).map(l=>l.sessionId.slice(6)).filter(t=>timeMinutes(t)!==null&&minute>=timeMinutes(t)&&minute-timeMinutes(t)<=90).sort();
+ return 'extra-'+(extras[0]||time)
+}
 // Merge changes made in this session against a newer snapshot. Colliding edits never silently replace one another.
 function mergeChanges(base,next,remote){
  const people=remote.people.slice(),byId=new Map(people.map(p=>[p.id,p])),before=new Map(base.people.map(p=>[p.id,p])),after=new Map(next.people.map(p=>[p.id,p]));
@@ -72,15 +127,16 @@ function mergeChanges(base,next,remote){
   if(p.cpf){if(cpfSet.has(p.cpf))throw Error('CPF duplicado após sincronização. Atualize o painel.');cpfSet.add(p.cpf)}
   const reg=p.registrationNo||p.sourceId;if(reg){if(regSet.has(reg))throw Error('Número de cadastro duplicado. Atualize o painel.');regSet.add(reg)}
  }
- const oldLogs=new Set(base.logs.map(logKey)),logSet=new Set(remote.logs.map(logKey));let logs=remote.logs.slice();
- if(removed.size){if(remote.logs.some(l=>removed.has(l.id)&&!oldLogs.has(logKey(l))))throw Error('O aluno recebeu uma presença em outro aparelho. Atualize o painel antes de excluir.');logs=logs.filter(l=>!removed.has(l.id))}
- for(const l of next.logs)if(!oldLogs.has(logKey(l))&&!logSet.has(logKey(l))){if(!people.some(p=>p.id===l.id))throw Error('Aluno removido em outro aparelho. Atualize o painel.');logSet.add(logKey(l));logs.push(l)}
- return {people,logs}
+ const original=rawAttendance(base.logs),nextMarks=rawAttendance(next.logs),remoteMarks=rawAttendance(remote.logs);
+ const oldLogs=new Set(original.map(markKey)),logSet=new Set(remoteMarks.map(markKey));let logs=remoteMarks.slice();
+ if(removed.size){if(remoteMarks.some(l=>removed.has(l.id)&&!oldLogs.has(markKey(l))))throw Error('O aluno recebeu uma presença em outro aparelho. Atualize o painel antes de excluir.');logs=logs.filter(l=>!removed.has(l.id))}
+ for(const l of nextMarks)if(!oldLogs.has(markKey(l))&&!logSet.has(markKey(l))){if(!people.some(p=>p.id===l.id))throw Error('Aluno removido em outro aparelho. Atualize o painel antes de registrar.');logSet.add(markKey(l));logs.push(l)}
+ return {people,logs:normalizeAttendance(logs)}
 }
 async function saveCentral(next){
  if(!cloudReady)throw Error('Abra a base central antes de salvar.');
  const base=db,originalRevision=cloudRevision;
- let target=next,revision=originalRevision;
+ let target=Object.assign({},next,{logs:normalizeAttendance(next.logs)}),revision=originalRevision;
  for(let attempt=0;attempt<4;attempt++){
   const envelope=await encryptSnapshot(target,key,salt);
   try{
@@ -191,9 +247,9 @@ function mergeIncoming(current,incoming){
   Object.keys(old).forEach(k=>{if(k==='id')return;if(!p[k]&&old[k])p[k]=old[k];else if(k!=='name'&&old[k]&&!equal(p[k],old[k]))conflict=true});
   if(conflict)review.push(old.name)
  }
- const logs=current.logs.slice(),keys=new Set(logs.map(logKey));
- for(const l of incoming.logs){const id=map.get(l.id);if(!id)continue;const newLog=Object.assign({},l,{id}),k=logKey(newLog);if(!keys.has(k)){logs.push(newLog);keys.add(k)}}
- return {next:{people,logs},added:added.length,logsAdded:logs.length-current.logs.length,review}
+ const marks=rawAttendance(current.logs),keys=new Set(marks.map(markKey));
+ for(const l of rawAttendance(incoming.logs)){const id=map.get(l.id);if(!id)continue;const newLog=Object.assign({},l,{id}),k=markKey(newLog);if(!keys.has(k)){marks.push(newLog);keys.add(k)}}
+ const logs=normalizeAttendance(marks);return {next:{people,logs},added:added.length,logsAdded:countNewSessions(current.logs,logs),review}
 }
 function mergeOtherBackup(local){return run(async()=>{
  const password=$('backupPW').value;if(!password)return msg('Informe a senha original do backup.');

@@ -1,0 +1,69 @@
+import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { createPassword, username } from '../functions/_lib/auth.js';
+
+const quote = s => "'" + String(s).replaceAll("'", "''") + "'";
+export async function initialAdminSQL(login, name, password) {
+ login=username(login); name=String(name||login).trim().slice(0,100);
+ if(!/^[a-z0-9._-]{3,40}$/.test(login))throw Error('Usuário inválido: use de 3 a 40 letras, números, ponto, hífen ou sublinhado.');
+ if(typeof password!=='string'||password.length<12||password.length>256)throw Error('Senha deve ter entre 12 e 256 caracteres.');
+ const {salt,hash}=await createPassword(password);
+ return 'INSERT INTO teachers (id,username,display_name,password_salt,password_hash,role,active,created_at) SELECT '+[randomUUID(),login,name,salt,hash,'admin'].map(quote).join(',')+',1,unixepoch() WHERE NOT EXISTS (SELECT 1 FROM teachers);';
+}
+const bin=resolve('node_modules/wrangler/bin/wrangler.js');
+function wrangler(args,input){
+ const r=spawnSync(process.execPath,[bin,...args],{encoding:'utf8',input,maxBuffer:4*1024*1024,env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
+ if(r.status!==0)throw Error('Falhou: wrangler '+args.slice(0,2).join(' ')+'. Verifique o login e o banco vinculado.');
+ return r.stdout;
+}
+async function prompt(question,hidden=false){
+ const mute=new Writable({write(_chunk,_enc,cb){cb()}});
+ const rl=createInterface({input:process.stdin,output:hidden?mute:process.stdout,terminal:!!process.stdin.isTTY});
+ try{
+  if(hidden)process.stdout.write(question);
+  const answer=await rl.question(hidden?'':question);
+  if(hidden)process.stdout.write('\n');
+  return answer;
+ }finally{rl.close()}
+}
+function getCount(){
+ const result=JSON.parse(wrangler(['d1','execute','DB','--remote','--command','SELECT COUNT(*) AS total FROM teachers','--json']));
+ const n=Number(result[0]?.results?.[0]?.total);
+ if(!Number.isSafeInteger(n)||n<0)throw Error('Não foi possível conferir a tabela de professores.');
+ return n;
+}
+async function main(){
+ if(!process.stdin.isTTY)throw Error('Execute em um terminal interativo.');
+ const count=getCount();
+ if(count===0){
+  const login=await prompt('Usuário do administrador: ');
+  const name=await prompt('Nome do administrador: ');
+  const password=await prompt('Senha (mínimo 12 caracteres): ',true);
+  const confirmation=await prompt('Confirme a senha: ',true);
+  if(password!==confirmation)throw Error('As senhas não coincidem. Nada foi alterado.');
+  const sql=await initialAdminSQL(login,name,password);
+  const dir=await mkdtemp(join(tmpdir(),'tatame-admin-'));const file=join(dir,'admin.sql');
+  try{
+   await writeFile(file,sql,{mode:0o600});
+   const result=JSON.parse(wrangler(['d1','execute','DB','--remote','--file',file,'--yes','--json']));
+   if(!result[0]?.success||Number(result[0]?.meta?.changes)!==1)throw Error('O administrador não foi criado. Talvez já exista uma conta.');
+   console.log('Administrador criado com sucesso.');
+  }finally{await rm(dir,{recursive:true,force:true})}
+ }else console.log('Já existe uma conta. Nenhum usuário ou senha foi alterado.');
+ const secrets=JSON.parse(wrangler(['secret','list','--format','json']));
+ if(!Array.isArray(secrets))throw Error('Não foi possível verificar a chave de criptografia.');
+ if(!secrets.some(s=>s.name==='TATAME_VAULT_KEY')){
+  wrangler(['secret','put','TATAME_VAULT_KEY'],randomBytes(32).toString('base64url')+'\n');
+  console.log('Proteção da base configurada automaticamente.');
+ }else console.log('Proteção existente preservada.');
+ console.log('Pronto. Execute npm run build e npx wrangler deploy. Entre usando seu usuário e senha.');
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+ main().catch(e=>{console.error(e.message);process.exitCode=1});
+}

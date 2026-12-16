@@ -12,3 +12,71 @@ body{background:#eff4f1;color:#103832}header{background:transparent;color:#10383
 @media(max-width:600px){.degree-entry .fieldgrid>label{width:100%}}
 textarea{width:100%;max-width:100%;border:1px solid #bccdc7;border-radius:12px;padding:15px;margin:4px 2px;font:inherit;background:white;color:#123c34;resize:vertical}textarea:focus{outline:2px solid #39866b}
 .photo-camera-panel{margin:16px 0;background:#e8f0eb;border-radius:16px;text-align:center;padding:14px}.photo-camera-panel video{max-width:440px;max-height:40vh;display:block;margin:0 auto;object-fit:contain}.photo-camera-panel p{margin:10px 0}.photo-camera-panel button{min-width:128px}
+
+/* Professor workspace — terminal and sign-in retain their own layout. */
+.admin-ui{background:#f3f6f4;color:#16372d}
+.admin-ui header{background:#fff;border-bottom:1px solid #e0e8e3;min-height:70px;padding:18px 3.5%;box-shadow:0 2px 12px #14372c05}
+.admin-ui main{max-width:1500px;margin:0 auto;padding:28px 30px}
+.admin-ui #top{color:#63796e;font-weight:600}
+.panel-layout{display:grid;grid-template-columns:238px minmax(0,1fr);gap:26px;align-items:start}
+.panel-sidebar{border:1px solid #dfe8e2;border-radius:18px;padding:20px 14px;background:#fff;position:sticky;top:18px;box-shadow:0 5px 22px #153d2d06}
+.panel-brand{padding:5px 12px 22px;border-bottom:1px solid #e6ece8;margin-bottom:12px}
+.panel-brand small{display:block;color:#537965;font-size:10px;letter-spacing:1.35px;margin-bottom:6px}
+.panel-brand strong{display:block;font-size:17px;letter-spacing:-.3px;color:#16372d}
+.panel-sidebar nav{display:grid;gap:5px}
+.panel-sidebar .nav-link{display:block;margin:0;width:100%;text-align:left;padding:13px 12px;border-radius:10px;background:transparent;color:#53695c;font-size:14px;font-weight:600;white-space:normal}
+.panel-sidebar .nav-link:hover{background:#eef5ef}
+.panel-sidebar .nav-link.active{background:#e0f0e5;color:#164c37;box-shadow:inset 3px 0 #236849;font-weight:750}
+.panel-side-footer{border-top:1px solid #e6ece8;display:grid;gap:7px;padding-top:16px;margin-top:18px}
+.panel-side-footer button{font-size:13px;margin:0;padding:13px 10px;text-align:center}
+.panel-side-footer .nav-logout{background:transparent;color:#556e60}
+.panel-content{min-width:0}
+.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:2px 0 24px;flex-wrap:wrap}
+.panel-heading h1{margin:0 0 5px;font-size:34px;line-height:1.2;letter-spacing:-1px}
+.panel-heading p{margin:0;color:#6b7d72;font-size:14px}
+.panel-actions{display:flex;gap:6px;flex-wrap:wrap}
+.panel-actions button{margin:0;white-space:nowrap;padding:12px 18px}
+.panel-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:13px;margin-bottom:22px}
+.panel-stat{border:1px solid #dfe8e2;border-radius:15px;padding:20px;background:#fff;min-width:0;box-shadow:0 3px 12px #153d2d04}
+.panel-stat span{display:block;color:#597164;font-size:13px;font-weight:650;margin-bottom:12px}
+.panel-stat strong{display:block;font-size:34px;line-height:1.1;letter-spacing:-1px;color:#164b37}
+.panel-stat small{display:block;color:#79887e;font-size:12px;letter-spacing:0;font-weight:500;margin-top:7px}
+.admin-ui #app section{padding:20px;margin:0 0 20px;border-radius:15px;box-shadow:0 4px 18px #153d2d05}
+.admin-ui .panel-content h2{font-size:17px;letter-spacing:-.2px;margin:0 0 12px}
+.admin-ui .panel-content button{font-size:14px;padding:12px 15px;border-radius:9px}
+.admin-ui .panel-content input,.admin-ui .panel-content select{font-size:15px;padding:12px;border-radius:9px}
+.panel-overview-grid{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(200px,1fr);gap:16px;align-items:start}
+.panel-section-header{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:12px}
+.panel-section-header h2{margin:0!important}
+.panel-section-header button{white-space:nowrap;background:#edf4ef}
+.panel-quick button{width:100%;text-align:left;margin:4px 0}
+.panel-toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.panel-toolbar label{margin:0;font-size:13px;font-weight:650;color:#536d5e}
+.panel-toolbar input,.panel-toolbar select{display:block;margin:5px 0 0;min-width:145px}
+.panel-toolbar .panel-search{flex:1;min-width:180px;max-width:510px}
+.panel-count{font-size:13px;color:#647b6d;padding-bottom:11px}
+.panel-table-wrap{width:100%;overflow-x:auto}
+.panel-table{width:100%;border-collapse:collapse;min-width:500px;font-size:14px;table-layout:auto}
+.panel-table th{background:#f1f6f2;color:#5c7364;font-weight:650;white-space:nowrap;text-align:left;padding:13px 12px;width:auto!important;font-size:12px}
+.panel-table td{padding:13px 12px;border-bottom:1px solid #e6ede7;vertical-align:middle;font-size:14px}
+.panel-table tr:last-child td{border-bottom:0}
+.panel-table tbody tr:hover td{background:#fbfcfb}
+.panel-table td strong{font-weight:650;color:#173d2e}
+.panel-table td button{font-size:12px!important;white-space:nowrap;margin:0;padding:8px 10px!important}
+.panel-tag{display:inline-block;padding:5px 9px;border-radius:14px;color:#53695c;background:#edf1ee;font-size:11px;font-weight:650;white-space:nowrap}
+.panel-tag.good{background:#def2e3;color:#22653b}
+.panel-tag.warn{background:#fff0d8;color:#865925}
+.panel-sub{display:block;font-size:11px;letter-spacing:0;color:#829086;margin-top:3px}
+.panel-table .panel-empty{text-align:center;padding:30px 12px;color:#75877b;font-size:14px}
+.panel-pagination{border-top:1px solid #e6ede7;margin-top:8px;padding-top:12px;display:flex;justify-content:flex-end;align-items:center;gap:10px;font-size:12px;color:#587063}
+.panel-pagination button{font-size:12px!important;margin:0!important;padding:9px 12px!important}
+.panel-data-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.admin-ui .panel-data-grid section{display:flex;flex-direction:column;align-items:start;margin:0;min-height:170px}
+.panel-data-grid p{font-size:14px;color:#65796b;margin:0 0 20px;flex:1}
+.admin-ui .panel-content>button:first-child{margin:0 0 16px}
+.admin-ui #cam{max-width:580px;margin:0 auto 18px}
+.admin-ui #cloudStatus,.admin-ui #day{font-size:12px;color:#73867a}
+@media(max-width:1040px){.admin-ui main{padding:20px}.panel-layout{grid-template-columns:206px minmax(0,1fr);gap:18px}.panel-overview-grid{grid-template-columns:1fr}.panel-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.panel-quick h2{grid-column:1/-1}.panel-quick button{margin:0}}
+@media(max-width:760px){.admin-ui header{padding:14px 16px;min-height:58px}.admin-ui main{padding:12px}.panel-layout{display:block}.panel-sidebar{position:static;padding:10px;margin-bottom:18px;border-radius:12px}.panel-brand{display:none}.panel-sidebar nav{display:flex;overflow-x:auto;gap:6px;padding-bottom:4px}.panel-sidebar .nav-link{width:auto;flex:none;font-size:12px;padding:11px 12px;white-space:nowrap}.panel-sidebar .nav-link.active{box-shadow:none}.panel-side-footer{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:8px}.panel-side-footer button{font-size:11px;padding:10px 9px;flex:1;min-width:84px}.panel-heading h1{font-size:27px}.panel-heading{margin-bottom:16px}.panel-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:15px}.panel-stat{padding:13px}.panel-stat strong{font-size:28px}.panel-stat span{font-size:12px}.admin-ui #app section{padding:14px}.panel-data-grid{grid-template-columns:1fr;gap:9px}.panel-table th,.panel-table td{padding:11px 9px}.panel-toolbar{gap:8px}.panel-pagination{justify-content:space-between;gap:5px}.panel-actions button{font-size:12px!important}}
+
+@media(max-width:760px){.panel-sidebar nav{flex-wrap:wrap;overflow:visible}.panel-sidebar .nav-link{flex:1 0 auto;text-align:center}}

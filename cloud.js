@@ -169,12 +169,12 @@ async function teacherLogin(destination="admin"){
  })
 }
 let cloudVaultKey=null;
-function clearCloudSession(){
- resetAdminFilters();clearSyncTimer();cloudReady=false;db=null;key=null;salt=null;raw=null;cloudVaultKey=null;cloudLoginState=null;
+function clearCloudSession(forget=true){
+ if(forget)forgetNavigation();resetAdminFilters();clearSyncTimer();cloudReady=false;db=null;key=null;salt=null;raw=null;cloudVaultKey=null;cloudLoginState=null;
 }
-let cloudDestination="home";
-async function cloudLogin(open=false,destination="home"){
- cloudDestination=destination;
+let cloudDestination="home",cloudRestoreState=null;
+async function cloudLogin(open=false,destination="home",restoreState=null){
+ cloudDestination=destination;cloudRestoreState=restoreState;
  clearSyncTimer();
  if(demoMode){demoMode=false;db=null;$("demoHint").textContent=""}
  entry="";view("login",'<section class="center"><h1>Verificando acesso…</h1><p>Conectando ao sistema Evolution Team.</p></section>');
@@ -213,8 +213,8 @@ async function cloudLogin(open=false,destination="home"){
   catch(e){
    view("login",'<section class="center"><h1>Atualizar proteção da base existente</h1><p>Informe a senha-mestra antiga uma única vez. Os registros serão preservados.</p><label>Senha antiga da base<input id="legacyVaultPW" type="password" autocomplete="off"></label>'+button("Atualizar base","upgradeLegacyVault()","go")+button("Sair","teacherLogout()")+'</section>');return;
   }
-  salt=opened.salt;key=opened.key;adoptCloud(current.envelope,current.revision,opened.data);if(destination==="terminal")terminal();else admin("overview");startSync();
- }catch(e){if(mode==="login"){clearCloudSession();view("login",'<section class="center"><h1>Não foi possível acessar</h1><p>Verifique a conexão ou conclua a configuração inicial.</p>'+button("Tentar novamente","cloudLogin()","go")+button("Testar sem cadastro","demo()")+'</section>');msg(e.message)}}
+  salt=opened.salt;key=opened.key;adoptCloud(current.envelope,current.revision,opened.data);openAuthorizedView(destination,restoreState);startSync();
+ }catch(e){if(mode==="login"){clearCloudSession(!restoreState);view("login",'<section class="center"><h1>Não foi possível acessar</h1><p>Verifique a conexão ou conclua a configuração inicial.</p>'+button("Tentar novamente",restoreState?"resumeNavigation()":"cloudLogin()","go")+button("Testar sem cadastro","demo()")+'</section>');msg(e.message)}}
 }
 function upgradeLegacyVault(){return run(async()=>{
  const password=$("legacyVaultPW").value;if(!password)return msg("Informe a senha antiga.");
@@ -222,7 +222,7 @@ function upgradeLegacyVault(){return run(async()=>{
  try{opened=await openSnapshot(current.envelope,password)}catch{return msg("Senha antiga incorreta ou base inválida. Nenhum dado foi alterado.")}
  if(!confirm("Atualizar a proteção da base existente? Os registros serão preservados."))return;
  const s=arr(rand(16)),k=await derive(cloudVaultKey,s),envelope=await encryptSnapshot(opened.data,k,s),result=await apiBase("PUT",envelope,current.revision);
- salt=s;key=k;adoptCloud(envelope,result.revision,opened.data);if(cloudDestination==="terminal")terminal();else admin("overview");startSync();
+ salt=s;key=k;adoptCloud(envelope,result.revision,opened.data);openAuthorizedView(cloudDestination,cloudRestoreState);startSync();
 })}
 async function teacherLogout(){
  clearCloudSession();

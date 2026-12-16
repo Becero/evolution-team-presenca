@@ -1,0 +1,9 @@
+{
+  "name": "evolution-team-presenca-free",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {"build": "node cloudflare/build.mjs", "test": "node verify.mjs", "deploy": "wrangler deploy"},
+  "devDependencies": {"miniflare": "4.20260515.0", "wrangler": "4.92.0"}
+}

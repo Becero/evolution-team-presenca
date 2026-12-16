@@ -1,0 +1,35 @@
+import { Miniflare } from 'miniflare';
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {onRequest as base} from './functions/api/base.js';
+import {onRequestPost as bootstrap} from './functions/api/auth/bootstrap.js';
+import {onRequestPost as login} from './functions/api/auth/login.js';
+import {onRequestPost as logout} from './functions/api/auth/logout.js';
+const mf=new Miniflare({modules:true,scriptPath:new URL('./cloudflare/worker.mjs',import.meta.url).pathname,modulesRules:[{type:'ESModule',include:['**/*.js','**/*.mjs']}],bindings:{BOOTSTRAP_TOKEN:'synthetic-test-token'},compatibilityDate:'2026-05-22',d1Databases:['DB']});
+try{
+ const env={DB:await mf.getD1Database('DB'),BOOTSTRAP_TOKEN:'synthetic-test-token'};
+ for(const file of ['0001_auth.sql','0002_central.sql'])await env.DB.batch((await readFile(new URL('./migrations/'+file,import.meta.url),'utf8')).split(';').map(s=>s.trim()).filter(Boolean).map(s=>env.DB.prepare(s)));
+ const request=(path,method='GET',body,headers={})=>new Request('https://example.test'+path,{method,headers:{Origin:'https://example.test',...headers},...(body===undefined?{}:{body:typeof body==='string'?body:JSON.stringify(body)})});
+ const run=async (handler,r)=>mf.dispatchFetch(r.url,{method:r.method,headers:Object.fromEntries(r.headers),...(r.body?{body:await r.text()}:{})});
+ assert.equal((await run(base,request('/api/base'))).status,401); console.log('PASS API sem sessão bloqueada');
+ const input={username:'testadmin',password:'synthetic-password-1234',bootstrapToken:env.BOOTSTRAP_TOKEN};
+ const bootstrapResults=await Promise.all([run(bootstrap,request('/api/auth/bootstrap','POST',input)),run(bootstrap,request('/api/auth/bootstrap','POST',{...input,username:'other'}))]); const setup=bootstrapResults.find(r=>r.status===201);assert.ok(setup);assert.equal(bootstrapResults.filter(r=>r.status===201).length,1); const actualAdmin=(await setup.json()).user.username;input.username=actualAdmin;
+ const session=setup.headers.get('Set-Cookie').split(';')[0];assert.match(setup.headers.get('Set-Cookie'),/HttpOnly; Secure; SameSite=Strict/);console.log('PASS administrador inicial e cookie seguro');
+ assert.equal((await run(bootstrap,request('/api/auth/bootstrap','POST',{...input,username:'other'}))).status,409);
+ assert.equal((await run(login,request('/api/auth/login','POST',{username:actualAdmin,password:'incorrect'}))).status,401);
+ const second=await run(login,request('/api/auth/login','POST',input));assert.equal(second.status,200);const session2=second.headers.get('Set-Cookie').split(';')[0];
+ const payload=JSON.stringify({salt:Array(16).fill(0),iv:Array(12).fill(0),data:'YWJj'.repeat(600000)+'YWJjZA=='});
+ const write=(cookie,revision,origin='https://example.test',body=payload)=>run(base,request('/api/base','PUT',body,{Cookie:cookie,Origin:origin,'X-Tatame-Request':'central-v1','X-Tatame-Revision':revision}));
+ assert.equal((await write(session,'new','https://evil.test')).status,403);
+ const first=await write(session,'new'); assert.equal(first.status,200);const rev=(await first.json()).revision;
+ assert.equal((await write(session2,'new')).status,409);
+ const read=await run(base,request('/api/base','GET',undefined,{Cookie:session2}));const data=await read.json();assert.equal(data.revision,rev);assert.equal(data.envelope,payload);
+ const update=await write(session2,rev,'https://example.test',payload.replace('YWJjZA==','ZWZnaA=='));assert.equal(update.status,200);assert.equal((await write(session,rev)).status,409);console.log('PASS dois dispositivos, leitura compartilhada, origem e concorrência D1 com snapshot > 2 MB');
+ await run(logout,request('/api/auth/logout','POST',{}, {Cookie:session}));assert.equal((await run(base,request('/api/base','GET',undefined,{Cookie:session}))).status,401);console.log('PASS logout invalida sessão');
+ for(let i=0;i<12;i++){const r=await run(login,request('/api/auth/login','POST',{username:'invalid',password:'not-a-password'}));if(i>=9)assert.equal(r.status,429)}console.log('PASS limite de tentativas');
+ const sandbox={};vm.createContext(sandbox);vm.runInContext(await readFile(new URL('./cloud.js',import.meta.url),'utf8'),sandbox);
+ const a={id:'a'},b={id:'b'},original={people:[a,b],logs:[]};
+ const result=sandbox.mergeChanges(original,{people:[a,b],logs:[{id:'a',day:'2026-12-16'}]},{people:[a,b],logs:[{id:'b',day:'2026-12-16'}]});assert.equal(result.logs.length,2);
+ const dup=sandbox.mergeChanges(original,{people:[a,b],logs:[{id:'a',day:'2026-12-16'}]},{people:[a,b],logs:[{id:'a',day:'2026-12-16'}]});assert.equal(dup.logs.length,1);console.log('PASS merge de duas presenças e deduplicação');
+}finally{await mf.dispose()}

@@ -82,3 +82,16 @@ textarea{width:100%;max-width:100%;border:1px solid #bccdc7;border-radius:12px;p
 @media(max-width:760px){.panel-sidebar nav{flex-wrap:wrap;overflow:visible}.panel-sidebar .nav-link{flex:1 0 auto;text-align:center}}
 
 .panel-table input[type=checkbox]{width:19px;height:19px;accent-color:#164d40;margin:0}
+
+.attendance-filters{display:grid;gap:12px;margin-bottom:16px}
+.attendance-search{margin:0!important;font-size:13px;font-weight:650;color:#536d5e;max-width:520px;width:100%}
+.attendance-search input{display:block;margin:5px 0 0}
+.attendance-toolbar{margin-bottom:0}
+.attendance-quick{display:flex;flex-wrap:wrap;gap:6px}
+.attendance-quick button{margin:0;font-size:12px!important}
+.attendance-list-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 12px;border-top:1px solid #e6ede7;padding-top:12px}
+.attendance-list-head .panel-count{padding:0}
+.attendance-list-head label{margin:0;font-size:12px;color:#587063;display:flex;align-items:center;gap:7px}
+.admin-ui .attendance-list-head select{width:auto;margin:0;padding:7px 10px;font-size:12px}
+#attendancePagination{flex-wrap:wrap}
+@media(max-width:500px){#attendancePagination{justify-content:center}#attendancePagination button{padding:8px!important}}

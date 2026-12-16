@@ -43,7 +43,7 @@ async function syncLoop(){
    const current=await readCentral();
    if(current.revision!==cloudRevision&&!busy&&['pin','admin'].includes(mode)&&!entry){
     const data=await decryptSnapshot(current.envelope,key);
-    if(!busy&&['pin','admin'].includes(mode)&&!entry){adoptCloud(current.envelope,current.revision,data);if(mode==='admin'){const s=$('rosterSearch');const q=s?s.value:'';admin();if($('rosterSearch')){$('rosterSearch').value=q;filterRoster(q)}}}
+    if(!busy&&['pin','admin'].includes(mode)&&!entry){adoptCloud(current.envelope,current.revision,data);if(mode==='admin')admin();}
    }
   }catch(e){cloudStatus('Conexão instável · novas presenças exigem internet')}
   finally{syncing=false}
@@ -114,7 +114,7 @@ async function teacherLogin(destination="admin"){
 }
 let cloudVaultKey=null;
 function clearCloudSession(){
- clearSyncTimer();cloudReady=false;db=null;key=null;salt=null;raw=null;cloudVaultKey=null;cloudLoginState=null;
+ resetAdminFilters();clearSyncTimer();cloudReady=false;db=null;key=null;salt=null;raw=null;cloudVaultKey=null;cloudLoginState=null;
 }
 let cloudDestination="home";
 async function cloudLogin(open=false,destination="home"){
@@ -157,7 +157,7 @@ async function cloudLogin(open=false,destination="home"){
   catch(e){
    view("login",'<section class="center"><h1>Atualizar proteção da base existente</h1><p>Informe a senha-mestra antiga uma única vez. Os registros serão preservados.</p><label>Senha antiga da base<input id="legacyVaultPW" type="password" autocomplete="off"></label>'+button("Atualizar base","upgradeLegacyVault()","go")+button("Sair","teacherLogout()")+'</section>');return;
   }
-  salt=opened.salt;key=opened.key;adoptCloud(current.envelope,current.revision,opened.data);if(destination==="terminal")terminal();else admin();startSync();
+  salt=opened.salt;key=opened.key;adoptCloud(current.envelope,current.revision,opened.data);if(destination==="terminal")terminal();else admin("overview");startSync();
  }catch(e){if(mode==="login"){clearCloudSession();view("login",'<section class="center"><h1>Não foi possível acessar</h1><p>Verifique a conexão ou conclua a configuração inicial.</p>'+button("Tentar novamente","cloudLogin()","go")+button("Testar sem cadastro","demo()")+'</section>');msg(e.message)}}
 }
 function upgradeLegacyVault(){return run(async()=>{
@@ -166,20 +166,20 @@ function upgradeLegacyVault(){return run(async()=>{
  try{opened=await openSnapshot(current.envelope,password)}catch{return msg("Senha antiga incorreta ou base inválida. Nenhum dado foi alterado.")}
  if(!confirm("Atualizar a proteção da base existente? Os registros serão preservados."))return;
  const s=arr(rand(16)),k=await derive(cloudVaultKey,s),envelope=await encryptSnapshot(opened.data,k,s),result=await apiBase("PUT",envelope,current.revision);
- salt=s;key=k;adoptCloud(envelope,result.revision,opened.data);if(cloudDestination==="terminal")terminal();else admin();startSync();
+ salt=s;key=k;adoptCloud(envelope,result.revision,opened.data);if(cloudDestination==="terminal")terminal();else admin("overview");startSync();
 })}
 async function teacherLogout(){
  clearCloudSession();
  try{await authJSON("/api/auth/logout","POST",{});await cloudLogin()}
  catch(e){view("login",'<section class="center"><h1>Não foi possível encerrar a sessão</h1>'+button("Tentar novamente","teacherLogout()","go")+'</section>');msg(e.message)}
 }
-function exportBackupPage(){view("backup",button("Voltar ao painel","admin()")+'<section><h1>Backup protegido</h1><p>Escolha uma senha exclusiva para o arquivo. Ela será necessária para restaurá-lo.</p><label>Senha do backup<input id="exportPW" type="password" autocomplete="new-password"></label><label>Confirme a senha<input id="exportAgain" type="password" autocomplete="new-password"></label>'+button("Baixar backup","exportProtectedBackup()","go")+'</section>')}
+function exportBackupPage(){view("backup",button("Voltar aos dados","admin()")+'<section><h1>Backup protegido</h1><p>Escolha uma senha exclusiva para o arquivo. Ela será necessária para restaurá-lo.</p><label>Senha do backup<input id="exportPW" type="password" autocomplete="new-password"></label><label>Confirme a senha<input id="exportAgain" type="password" autocomplete="new-password"></label>'+button("Baixar backup","exportProtectedBackup()","go")+'</section>');timer=setTimeout(terminal,180000)}
 function exportProtectedBackup(){return run(async()=>{
  const p=$("exportPW").value;if(p.length<12||p!==$("exportAgain").value)return msg("Use pelo menos 12 caracteres e confirme a senha.");
  const s=arr(rand(16)),k=await derive(p,s),envelope=await encryptSnapshot(db,k,s);
  download(envelope,"tatame-"+date()+".json");admin();msg("Backup protegido baixado.");
 })}
-function mergePage(){view('merge',button('Voltar ao painel','admin()')+'<section><h1>Importar dados antigos</h1><p>Adicione registros do backup protegido de outro aparelho. Dados que já existem serão preservados e diferenças serão apontadas para conferência.</p><label>Senha original do backup<input type="password" id="backupPW" autocomplete="off"></label><label>Backup protegido (.json)<input type="file" id="backupImport" accept=".json"></label>'+button('Importar backup','mergeOtherBackup(false)','go')+(protectedLocal()?button('Importar base local antiga','mergeOtherBackup(true)'):'')+'</section>');timer=setTimeout(terminal,180000)}
+function mergePage(){view('merge',button('Voltar aos dados','admin()')+'<section><h1>Importar dados antigos</h1><p>Adicione registros do backup protegido de outro aparelho. Dados que já existem serão preservados e diferenças serão apontadas para conferência.</p><label>Senha original do backup<input type="password" id="backupPW" autocomplete="off"></label><label>Backup protegido (.json)<input type="file" id="backupImport" accept=".json"></label>'+button('Importar backup','mergeOtherBackup(false)','go')+(protectedLocal()?button('Importar base local antiga','mergeOtherBackup(true)'):'')+'</section>');timer=setTimeout(terminal,180000)}
 function mergeIncoming(current,incoming){
  const people=current.people.map(p=>Object.assign({},p)),map=new Map(),review=[],added=[];
  for(const old of incoming.people){

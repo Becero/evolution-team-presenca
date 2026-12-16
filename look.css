@@ -11,3 +11,4 @@ body{background:#eff4f1;color:#103832}header{background:transparent;color:#10383
 .degree-entry{padding:12px;margin:12px 0;border:1px solid #dfe9e4;border-radius:12px}.degree-entry .fieldgrid>label{width:33.333%}.degree-entry .danger{font-size:14px;padding:10px}.info dt,.info dd{overflow-wrap:anywhere}details+h2{margin-top:24px}
 @media(max-width:600px){.degree-entry .fieldgrid>label{width:100%}}
 textarea{width:100%;max-width:100%;border:1px solid #bccdc7;border-radius:12px;padding:15px;margin:4px 2px;font:inherit;background:white;color:#123c34;resize:vertical}textarea:focus{outline:2px solid #39866b}
+.photo-camera-panel{margin:16px 0;background:#e8f0eb;border-radius:16px;text-align:center;padding:14px}.photo-camera-panel video{max-width:440px;max-height:40vh;display:block;margin:0 auto;object-fit:contain}.photo-camera-panel p{margin:10px 0}.photo-camera-panel button{min-width:128px}

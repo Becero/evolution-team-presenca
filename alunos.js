@@ -4,7 +4,7 @@ const ufs='AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR 
 const fields=[['name','Nome completo','text',100],['phone','Telefone celular / WhatsApp','tel',24],['landline','Telefone fixo','tel',24],['birthDate','Data de nascimento','date',10],['rg','RG','text',24],['fpjjNo','N.º F.P.J.J.','text',35],['fpjjYear','Ano F.P.J.J.','text',4],['registrationNo','N.º de cadastro','text',30],['instructor','Professor / Instrutor','text',100],['academyStart','Início na Evolution Team','date',10],['medication','Medicamento(s) informado(s)','text',500],['email','E-mail','email',120],['cep','CEP','text',9],['street','Logradouro','text',120],['number','Número','text',12],['complement','Complemento','text',80],['district','Bairro','text',80],['city','Cidade','text',80],['startDate','Início no jiu-jítsu (qualquer academia)','date',10]];
 const bloodTypes=['A+','A-','B+','B-','AB+','AB-','O+','O-','Não sei'];
 const gradeOptions=['0','1','2','3','4','5','6','7','8','9','10'];
-let photoDraft='',photoLoading=false,photoRevision=0,degreeKeys=[],degreeSerial=0;
+let photoDraft='',photoLoading=false,photoRevision=0,degreeKeys=[],degreeSerial=0,photoCaptureOpen=false;
 function validPhoto(s){return typeof s==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s)&&s.length<=34000}
 function photoMarkup(p,editing){
  return '<div class="avatar" id="'+(editing?'photoPreview':'profilePhoto')+'">'+(validPhoto(p.photo)?'<img alt="Foto do aluno" src="'+p.photo+'">':'<span>Sem foto</span>')+'</div>'
@@ -21,7 +21,7 @@ function studentForm(i){
  if(busy)return;
  const p=i<0?{}:db.people[i];if(!p)return admin();
  photoDraft=validPhoto(p.photo)?p.photo:'';photoLoading=false;photoRevision++;
- view('studentForm',button('Cancelar',i<0?'admin()':'profile('+i+')')+'<div oninput="resetStudentTimer()"><small>EVOLUTION TEAM · JIU-JÍTSU</small><h1>'+(i<0?'Ficha de cadastro':'Editar ficha de cadastro')+'</h1><section><h2>Identificação</h2><div class="fieldgrid">'+labelInput('fpjjNo')+labelInput('fpjjYear')+labelInput('registrationNo')+'</div></section><section><h2>Dados pessoais</h2><div class="formphoto">'+photoMarkup(p,true)+'<div><label>Foto do aluno<input id="photoFile" type="file" accept="image/*" onchange="loadStudentPhoto(this)"></label><label class="capture-label">Tirar foto<input id="photoCamera" type="file" accept="image/*" capture="user" onchange="loadStudentPhoto(this)"></label>'+button('Remover foto','clearStudentPhoto()')+'<p class="mini">A foto fica no aparelho. O cadastro facial é separado.</p></div></div>'+labelInput('name')+'<div class="fieldgrid">'+labelInput('birthDate')+labelInput('rg')+cpfField()+labelInput('phone')+labelInput('landline')+labelInput('email')+'</div></section><section><h2>Endereço</h2><div class="fieldgrid">'+labelInput('cep')+labelInput('street')+labelInput('number')+labelInput('complement')+labelInput('district')+labelInput('city')+selectField('uf','Estado',ufs)+'</div></section><section><h2>Saúde</h2><p class="mini">Preenchimento opcional. Informações fornecidas pelo aluno para consulta autorizada do professor.</p><div class="fieldgrid">'+selectField('bloodType','Tipo sanguíneo',bloodTypes)+labelInput('medication')+'</div></section><section><h2>Jiu-jítsu</h2><div class="fieldgrid">'+labelInput('instructor')+labelInput('academyStart')+labelInput('startDate')+selectField('belt','Faixa atual',belts)+selectField('currentDegree','Grau atual',gradeOptions)+'</div><details open><summary>Histórico de graduações por faixa</summary><p class="mini">Preencha as datas conhecidas. Campos vazios ficam sem registro.</p><div class="beltgrid">'+belts.map((b,j)=>'<label>'+esc(b)+'<input id="grad'+j+'" type="date"></label>').join('')+'</div></details><h2>Trocas de graus</h2><p class="mini">Registre a faixa, o grau recebido e a data de cada promoção.</p><div id="degrees"></div>'+button('Adicionar grau','appendDegree()')+'</section><section><h2>Mensalidade</h2><p>Pagamento todo dia <strong>10</strong>, conforme ficha da academia.</p></section><div class="save-student">'+button('Salvar cadastro','saveStudent('+i+')','go')+'</div></div>');
+ view('studentForm',button('Cancelar',i<0?'admin()':'profile('+i+')')+'<div oninput="resetStudentTimer()"><small>EVOLUTION TEAM · JIU-JÍTSU</small><h1>'+(i<0?'Ficha de cadastro':'Editar ficha de cadastro')+'</h1><section><h2>Identificação</h2><div class="fieldgrid">'+labelInput('fpjjNo')+labelInput('fpjjYear')+labelInput('registrationNo')+'</div></section><section><h2>Dados pessoais</h2><div class="formphoto">'+photoMarkup(p,true)+'<div><label>Foto do aluno<input id="photoFile" type="file" accept="image/*" onchange="loadStudentPhoto(this)"></label>'+button('Abrir câmera','openPhotoCamera()','go')+button('Remover foto','clearStudentPhoto()')+'<p class="mini">A foto fica no aparelho. O cadastro facial é separado.</p></div></div><div id="photoCameraPanel" class="photo-camera-panel" hidden><video id="photoVideo" autoplay muted playsinline webkit-playsinline></video><p id="photoStatus" role="status">Aguardando câmera…</p><button id="shootPhoto" class="go" onclick="captureStudentPhoto()" disabled>Tirar foto</button>'+button('Fechar câmera','closePhotoCamera()')+'</div>'+labelInput('name')+'<div class="fieldgrid">'+labelInput('birthDate')+labelInput('rg')+cpfField()+labelInput('phone')+labelInput('landline')+labelInput('email')+'</div></section><section><h2>Endereço</h2><div class="fieldgrid">'+labelInput('cep')+labelInput('street')+labelInput('number')+labelInput('complement')+labelInput('district')+labelInput('city')+selectField('uf','Estado',ufs)+'</div></section><section><h2>Saúde</h2><p class="mini">Preenchimento opcional. Informações fornecidas pelo aluno para consulta autorizada do professor.</p><div class="fieldgrid">'+selectField('bloodType','Tipo sanguíneo',bloodTypes)+labelInput('medication')+'</div></section><section><h2>Jiu-jítsu</h2><div class="fieldgrid">'+labelInput('instructor')+labelInput('academyStart')+labelInput('startDate')+selectField('belt','Faixa atual',belts)+selectField('currentDegree','Grau atual',gradeOptions)+'</div><details open><summary>Histórico de graduações por faixa</summary><p class="mini">Preencha as datas conhecidas. Campos vazios ficam sem registro.</p><div class="beltgrid">'+belts.map((b,j)=>'<label>'+esc(b)+'<input id="grad'+j+'" type="date"></label>').join('')+'</div></details><h2>Trocas de graus</h2><p class="mini">Registre a faixa, o grau recebido e a data de cada promoção.</p><div id="degrees"></div>'+button('Adicionar grau','appendDegree()')+'</section><section><h2>Mensalidade</h2><p>Pagamento todo dia <strong>10</strong>, conforme ficha da academia.</p></section><div class="save-student">'+button('Salvar cadastro','saveStudent('+i+')','go')+'</div></div>');
  fields.forEach(f=>{$(f[0]).value=(p[f[0]]||'')});$('code').value=p.cpf||'';$('uf').value=p.uf||'';$('belt').value=p.belt||'';
  $('registrationNo').value=p.registrationNo||p.sourceId||'';
  $('instructor').value=p.instructor||'Jabbar';
@@ -60,6 +60,7 @@ function studentDate(s,label){
 function saveStudent(i){return run(async()=>{
  if(mode!=='studentForm')return;
  if(photoLoading)return msg('Aguarde carregar a foto.');
+ if(photoCaptureOpen)return msg('Tire a foto ou feche a câmera antes de salvar.');
  const old=i<0?{}:db.people[i];if(!old)return admin();
  const info={};
  fields.forEach(f=>{let v=$(f[0]).value.trim();if(v.length>f[3])throw Error(f[1]+': texto muito longo.');info[f[0]]=v});
@@ -90,9 +91,60 @@ function saveStudent(i){return run(async()=>{
  const people=i<0?db.people.concat(updated):db.people.map((p,j)=>j===i?updated:p);
  await save({people,logs:db.logs});profile(i<0?people.length-1:i);msg('Cadastro salvo.')
 })}
-function clearStudentPhoto(){photoRevision++;photoLoading=false;photoDraft='';$('photoPreview').innerHTML='<span>Sem foto</span>';$('photoFile').value='';$('photoCamera').value=''}
+function releasePhotoCamera(){
+ photoCaptureOpen=false;
+ const video=document.getElementById('photoVideo'),panel=document.getElementById('photoCameraPanel');
+ if(video){video.srcObject=null;video.pause&&video.pause()}
+ if(panel)panel.hidden=true
+}
+function closePhotoCamera(){stopCam();resetStudentTimer()}
+function clearStudentPhoto(){
+ if(photoCaptureOpen)closePhotoCamera();
+ photoRevision++;photoLoading=false;photoDraft='';$('photoPreview').innerHTML='<span>Sem foto</span>';$('photoFile').value=''
+}
+function prepareStudentPhoto(source,width,height){
+ const side=Math.min(width,height);
+ if(!side)throw Error('Imagem vazia. Aguarde a câmera ou escolha outra foto.');
+ const c=document.createElement('canvas');
+ const render=(size,q)=>{c.width=c.height=size;const ctx=c.getContext('2d');ctx.drawImage(source,(width-side)/2,(height-side)/2,side,side,0,0,size,size);return c.toDataURL('image/jpeg',q)};
+ let data=render(320,0.70);
+ if(!validPhoto(data))data=render(240,0.55);
+ if(!validPhoto(data))throw Error('Foto muito grande após redução. Escolha outra.');
+ return data
+}
+function showStudentPhoto(data){photoDraft=data;$('photoPreview').innerHTML='<img alt="Foto do aluno" src="'+data+'">'}
+async function openPhotoCamera(){
+ if(mode!=='studentForm'||busy||photoCaptureOpen)return;
+ stopCam();const token=epoch;
+ photoRevision++;photoLoading=false;photoCaptureOpen=true;
+ const video=$('photoVideo'),status=$('photoStatus'),shoot=$('shootPhoto');
+ $('photoCameraPanel').hidden=false;shoot.disabled=true;
+ status.textContent='Permita o acesso à câmera frontal.';msg('');resetStudentTimer();
+ try{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw Error('Câmera não disponível.');
+  const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:false});
+  if(epoch!==token||mode!=='studentForm'||!photoCaptureOpen){st.getTracks().forEach(t=>t.stop());return}
+  stream=st;video.srcObject=st;await video.play();
+  if(epoch!==token||mode!=='studentForm'||!photoCaptureOpen)return;
+  shoot.disabled=false;status.textContent='Enquadre o rosto e toque em Tirar foto.';
+ }catch(e){
+  if(epoch!==token)return;
+  stopCam();msg('Não foi possível abrir a câmera. Confira a permissão do Safari ou selecione uma foto.');
+ }
+}
+function captureStudentPhoto(){
+ if(mode!=='studentForm'||!photoCaptureOpen||!stream)return;
+ try{
+  const v=$('photoVideo');
+  if(v.readyState<2||!v.videoWidth||!v.videoHeight){$('photoStatus').textContent='Aguarde a imagem aparecer antes de tirar a foto.';return}
+  const data=prepareStudentPhoto(v,v.videoWidth,v.videoHeight);
+  closePhotoCamera();showStudentPhoto(data);msg('Foto capturada. Confira a imagem e salve o cadastro, ou abra a câmera novamente.')
+ }catch(e){msg(e.message||'Falha ao capturar a foto.')}
+}
 function loadStudentPhoto(input){
- const f=input.files[0],token=epoch;if(!f)return;
+ const f=input.files[0];if(!f)return;
+ if(photoCaptureOpen)closePhotoCamera();
+ const token=epoch;
  if(f.size>16000000)return msg('Escolha uma imagem de até 16 MB.');
  if(f.type&&!/^image\//.test(f.type))return msg('Escolha uma imagem.');
  const version=++photoRevision;photoLoading=true;msg('');resetStudentTimer();
@@ -100,14 +152,8 @@ function loadStudentPhoto(input){
  const active=()=>mode==='studentForm'&&epoch===token&&version===photoRevision&&document.getElementById(input.id)===input&&input.files[0]===f;
  image.onload=()=>{
   URL.revokeObjectURL(url);if(!active())return;
-  try{
-   let c=document.createElement('canvas'),side=Math.min(image.width,image.height);if(!side)throw Error('Imagem vazia.');
-   c.width=c.height=320;let ctx=c.getContext('2d');ctx.drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,320,320);
-   let data=c.toDataURL('image/jpeg',0.70);
-   if(!validPhoto(data)){ctx.clearRect(0,0,320,320);c.width=c.height=240;ctx.drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,240,240);data=c.toDataURL('image/jpeg',0.55)}
-   if(!validPhoto(data))throw Error('Foto muito grande após redução. Escolha outra.');
-   photoDraft=data;$('photoPreview').innerHTML='<img alt="Foto do aluno" src="'+data+'">';
-  }catch(e){msg(e.message||'Falha ao preparar a imagem.')}finally{photoLoading=false}
+  try{showStudentPhoto(prepareStudentPhoto(image,image.width,image.height))}
+  catch(e){msg(e.message||'Falha ao preparar a imagem.')}finally{photoLoading=false}
  };
  image.onerror=()=>{URL.revokeObjectURL(url);if(active()){photoLoading=false;msg('Não foi possível ler a foto. Utilize JPG ou PNG.')}};
  image.src=url

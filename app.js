@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id), slot='tatame.v1.'+location.pathname.rep
 let db,key,salt,raw,entry='',mode='',timer,stream,epoch=0,loading,month=date().slice(0,7),fails=0,until=0,busy=false,continuousCamera=false,holdUntil=0,lastCheckedId=null;
 function msg(s){if(s)window.scrollTo(0,0);$('msg').textContent=s}
 function view(m,h){if(m!=='studentForm'){photoDraft='';photoLoading=false;photoRevision++}pending=[];clearTimeout(timer);stopCam();mode=m;msg('');$('app').innerHTML=h;$('top').innerHTML=m==='pin'?button(demoMode?'Sair do teste':'Professor','login()'):m==='admin'?button('Abrir terminal','terminal()','lime'):'';$('day').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});window.scrollTo(0,0)}
-function stopCam(){continuousCamera=false;holdUntil=0;lastCheckedId=null;$('status').className='';epoch++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('v').srcObject=null;$('cam').hidden=true}
+function stopCam(){continuousCamera=false;holdUntil=0;lastCheckedId=null;$('status').className='';epoch++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;releasePhotoCamera();$('v').srcObject=null;$('cam').hidden=true}
 async function derive(p,s){let k=await crypto.subtle.importKey('raw',bytes(p),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:new Uint8Array(s),iterations:210000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 async function save(next){if(demoMode){db=next;return}
 let iv=rand(12),data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes(JSON.stringify(next))),str=JSON.stringify({salt,iv:arr(iv),data:packCipher(data)});

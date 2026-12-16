@@ -95,3 +95,9 @@ textarea{width:100%;max-width:100%;border:1px solid #bccdc7;border-radius:12px;p
 .admin-ui .attendance-list-head select{width:auto;margin:0;padding:7px 10px;font-size:12px}
 #attendancePagination{flex-wrap:wrap}
 @media(max-width:500px){#attendancePagination{justify-content:center}#attendancePagination button{padding:8px!important}}
+
+.attendance-period label{flex:1;min-width:145px;max-width:240px}
+.attendance-period-hint{margin:-6px 0 0;color:#63796e;font-size:12px}
+.attendance-period-error{margin:0;color:#a13a21;font-size:13px;font-weight:600}
+.attendance-period-error:empty{display:none}
+@media(max-width:500px){.attendance-period label{max-width:none;flex:1 1 125px}}

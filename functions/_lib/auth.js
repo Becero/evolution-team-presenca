@@ -11,7 +11,23 @@ async function passwordHash(password,salt){
 function same(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0}
 export function response(data,status=200,headers={}){return json(data,status,headers)}
 export function bad(message,status=400){return json({error:message},status)}
-export async function body(request){try{return await request.json()}catch{return null}}
+export async function body(request){
+ const r=request.body?.getReader();if(!r)return null;
+ const chunks=[];let n=0;
+ try{while(true){const {value,done}=await r.read();if(done)break;n+=value.byteLength;if(n>16384){await r.cancel();return null}chunks.push(value)}
+ const bytes=new Uint8Array(n);let i=0;for(const c of chunks){bytes.set(c,i);i+=c.byteLength}
+ return JSON.parse(new TextDecoder().decode(bytes))}catch{return null}
+}
+export async function throttle(request,env,scope){
+ const windowNo=Math.floor(Date.now()/900000);
+ const bucket=await digest(scope+"|"+(request.headers.get("CF-Connecting-IP")||"unknown"));
+ const result=await env.DB.batch([
+  env.DB.prepare("DELETE FROM auth_attempts WHERE window_no < ?").bind(windowNo-1),
+  env.DB.prepare("INSERT INTO auth_attempts(scope,bucket,window_no,count) VALUES(?,?,?,1) ON CONFLICT(scope,bucket,window_no) DO UPDATE SET count=count+1 WHERE count<11").bind(scope,bucket,windowNo),
+  env.DB.prepare("SELECT count FROM auth_attempts WHERE scope=? AND bucket=? AND window_no=?").bind(scope,bucket,windowNo)
+ ]);
+ return (result[2].results[0]?.count||0)<=10;
+}
 export function originOK(request){const origin=request.headers.get("Origin");return !!origin&&origin===new URL(request.url).origin}
 export async function createPassword(password){
  if(typeof password!=="string"||password.length<12)throw new Error("A senha deve ter pelo menos 12 caracteres.");
@@ -41,10 +57,11 @@ export async function newSession(env,teacherId){
  await env.DB.prepare("INSERT INTO sessions (token_hash,teacher_id,expires_at) VALUES (?, ?, unixepoch()+28800)").bind(tokenHash,teacherId).run();
  return token;
 }
-export async function createTeacher(env,{username:login,displayName,password,role="teacher"}){
+export async function createTeacher(env,{username:login,displayName,password,role="teacher",initial=false}){
  const creds=await createPassword(password),id=crypto.randomUUID();
- await env.DB.prepare("INSERT INTO teachers (id,username,display_name,password_salt,password_hash,role,active,created_at) VALUES (?,?,?,?,?,?,1,unixepoch())")
- .bind(id,username(login),String(displayName||login).trim().slice(0,100),creds.salt,creds.hash,role).run();
+ const sql=initial?"INSERT INTO teachers (id,username,display_name,password_salt,password_hash,role,active,created_at) SELECT ?,?,?,?,?,?,1,unixepoch() WHERE NOT EXISTS (SELECT 1 FROM teachers)":"INSERT INTO teachers (id,username,display_name,password_salt,password_hash,role,active,created_at) VALUES (?,?,?,?,?,?,1,unixepoch())";
+ const result=await env.DB.prepare(sql).bind(id,username(login),String(displayName||login).trim().slice(0,100),creds.salt,creds.hash,role).run();
+ if(result.meta.changes!==1)throw Error("Admin já existe");
  return {id,username:username(login),display_name:String(displayName||login).trim().slice(0,100),role};
 }
 export {json,digest,b64,unb64,random};

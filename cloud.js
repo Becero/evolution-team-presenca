@@ -104,19 +104,21 @@ async function authJSON(path,method="GET",payload=null){
  if(!r.ok)throw Error(data.error||"Falha na autenticação.");
  return data
 }
-async function teacherLogin(){
+async function teacherLogin(destination="admin"){
  return run(async()=>{
   const username=$("teacherUser").value.trim(),password=$("teacherPassword").value;
   if(!username||!password)return msg("Informe usuário e senha.");
   await authJSON("/api/auth/login","POST",{username,password});
-  await cloudLogin(true);
+  await cloudLogin(true,destination);
  })
 }
 let cloudVaultKey=null;
 function clearCloudSession(){
  clearSyncTimer();cloudReady=false;db=null;key=null;salt=null;raw=null;cloudVaultKey=null;cloudLoginState=null;
 }
-async function cloudLogin(open=false){
+let cloudDestination="home";
+async function cloudLogin(open=false,destination="home"){
+ cloudDestination=destination;
  clearSyncTimer();
  if(demoMode){demoMode=false;db=null;$("demoHint").textContent=""}
  entry="";view("login",'<section class="center"><h1>Verificando acesso…</h1><p>Conectando ao sistema Evolution Team.</p></section>');
@@ -125,9 +127,17 @@ async function cloudLogin(open=false){
   if(mode!=="login")return;
   if(!auth.authenticated||!open){
    clearCloudSession();
-   let html='<section id="welcome"><div class="scene"><small>EVOLUTION TEAM</small><h1>Presença<br>no tatame</h1></div><div class="form"><small>ACESSO SEGURO</small><h1>Entrar no sistema</h1>';
-   if(auth.setupRequired)html+='<p>O administrador ainda não foi cadastrado. Execute o assistente de instalação no computador autorizado.</p>';
-   html+='<label>Usuário<input id="teacherUser" autocomplete="username"></label><label>Senha<input id="teacherPassword" type="password" autocomplete="current-password"></label>'+button("Entrar","teacherLogin()","go")+button("Testar sem cadastro","demo()")+'</div></section>';
+   let html='<section id="welcome"><div class="scene"><small>EVOLUTION TEAM</small><h1>Presença<br>no tatame</h1></div><div class="form">';
+   if(destination==="home"){
+    html+='<small>CONTROLE DE PRESENÇA</small><h1>Registre sua presença</h1><p>Reconhecimento facial ou CPF.</p>'+button("Abrir reconhecimento facial / CPF","cloudLogin(true,\'terminal\')","go")+button("Painel do professor","cloudLogin(false,\'admin\')")+ '<p class="mini">Na primeira utilização, o professor autoriza o terminal com seu usuário e senha.</p>'+button("Testar sem cadastro","demo()");
+   }else{
+    const terminalAccess=destination==="terminal";
+    html+='<small>'+(terminalAccess?'TERMINAL DE PRESENÇA':'ACESSO DO PROFESSOR')+'</small><h1>'+(terminalAccess?'Ativar terminal':'Entrar no painel')+'</h1>';
+    if(terminalAccess)html+='<p>Professor: entre uma vez para liberar a câmera e o registro por CPF aos alunos.</p>';
+    if(auth.setupRequired)html+='<p>O administrador ainda não foi cadastrado. Execute o assistente de instalação no computador autorizado.</p>';
+    html+='<label>Usuário<input id="teacherUser" autocomplete="username"></label><label>Senha<input id="teacherPassword" type="password" autocomplete="current-password"></label>'+button(terminalAccess?"Ativar presença":"Entrar","teacherLogin(\'"+destination+"\')","go")+button("Voltar","cloudLogin()");
+   }
+   html+='</div></section>';
    view("login",html);return
   }
   if(!auth.vaultKey)throw Error("Conclua a configuração pelo computador autorizado.");
@@ -147,7 +157,7 @@ async function cloudLogin(open=false){
   catch(e){
    view("login",'<section class="center"><h1>Atualizar proteção da base existente</h1><p>Informe a senha-mestra antiga uma única vez. Os registros serão preservados.</p><label>Senha antiga da base<input id="legacyVaultPW" type="password" autocomplete="off"></label>'+button("Atualizar base","upgradeLegacyVault()","go")+button("Sair","teacherLogout()")+'</section>');return;
   }
-  salt=opened.salt;key=opened.key;adoptCloud(current.envelope,current.revision,opened.data);admin();startSync();
+  salt=opened.salt;key=opened.key;adoptCloud(current.envelope,current.revision,opened.data);if(destination==="terminal")terminal();else admin();startSync();
  }catch(e){if(mode==="login"){clearCloudSession();view("login",'<section class="center"><h1>Não foi possível acessar</h1><p>Verifique a conexão ou conclua a configuração inicial.</p>'+button("Tentar novamente","cloudLogin()","go")+button("Testar sem cadastro","demo()")+'</section>');msg(e.message)}}
 }
 function upgradeLegacyVault(){return run(async()=>{
@@ -156,7 +166,7 @@ function upgradeLegacyVault(){return run(async()=>{
  try{opened=await openSnapshot(current.envelope,password)}catch{return msg("Senha antiga incorreta ou base inválida. Nenhum dado foi alterado.")}
  if(!confirm("Atualizar a proteção da base existente? Os registros serão preservados."))return;
  const s=arr(rand(16)),k=await derive(cloudVaultKey,s),envelope=await encryptSnapshot(opened.data,k,s),result=await apiBase("PUT",envelope,current.revision);
- salt=s;key=k;adoptCloud(envelope,result.revision,opened.data);admin();startSync();
+ salt=s;key=k;adoptCloud(envelope,result.revision,opened.data);if(cloudDestination==="terminal")terminal();else admin();startSync();
 })}
 async function teacherLogout(){
  clearCloudSession();

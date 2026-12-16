@@ -2,12 +2,19 @@
 // Shared encrypted snapshot; only the signed-in site owner can read or write it.
 let cloudRevision=null,cloudReady=false,syncTimer=null,syncing=false;
 const siteURL='https://evolution-team-presenca-free.guilherme-becel.workers.dev/';
+async function timedFetch(path,options){
+ const controller=typeof AbortController==='undefined'?null:new AbortController();
+ let timer;
+ try{return await Promise.race([fetch(path,Object.assign({},options,controller?{signal:controller.signal}:{})),new Promise((_,reject)=>{timer=setTimeout(()=>{if(controller)controller.abort();reject(Error('Tempo de conexão esgotado.'))},10000)})])}
+ catch(e){const err=Error('Sem conexão com o serviço. Verifique a internet.');err.network=true;throw err}
+ finally{clearTimeout(timer)}
+}
 async function apiBase(method,envelope,revision){
  const options={method,credentials:'same-origin',cache:'no-store',headers:{'X-Tatame-Request':'central-v1'}};
  if(method==='PUT'){options.headers['Content-Type']='application/json';options.headers['X-Tatame-Revision']=revision||'new';options.body=envelope}
  let r;
- try{r=await fetch('/api/base',options)}catch(e){throw Error('Sem conexão com o banco central. Verifique a internet.')}
- let result;try{result=await r.json()}catch(e){throw Error('Não foi possível acessar a base central. Entre no site com sua conta.')}
+ r=await timedFetch('/api/base',options);
+ let result;try{result=await r.json()}catch(e){const err=Error('Não foi possível acessar a base central.');err.status=r.status;throw err}
  if(!r.ok){const err=Error(result.error||'Falha na comunicação com a base central.');err.status=r.status;throw err}
  return result
 }
@@ -34,18 +41,24 @@ async function readCentral(){
  return current
 }
 function clearSyncTimer(){clearTimeout(syncTimer);syncTimer=null}
-function startSync(){clearSyncTimer();if(!cloudReady||demoMode)return;syncTimer=setTimeout(syncLoop,12000)}
+function startSync(){clearSyncTimer();if((!cloudReady&&!offlineOnly)||demoMode)return;syncTimer=setTimeout(syncLoop,12000)}
 async function syncLoop(){
- if(!cloudReady||demoMode)return;
+ if((!cloudReady&&!offlineOnly)||demoMode)return;
  if(!busy&&!syncing&&['pin','admin'].includes(mode)&&!entry&&!document.hidden){
   syncing=true;
   try{
-   const current=await readCentral();
-   if(current.revision!==cloudRevision&&!busy&&['pin','admin'].includes(mode)&&!entry){
-    const data=await decryptSnapshot(current.envelope,key);
-    if(!busy&&['pin','admin'].includes(mode)&&!entry){adoptCloud(current.envelope,current.revision,data);if(mode==='admin')admin();}
+   if(offlineOnly||offlinePending.length)await flushOfflineQueue();
+   else if(cloudReady){
+    const current=await readCentral();
+    if(current.revision!==cloudRevision&&!busy&&['pin','admin'].includes(mode)&&!entry){
+     const data=await decryptSnapshot(current.envelope,key);
+     if(!busy&&['pin','admin'].includes(mode)&&!entry){adoptCloud(current.envelope,current.revision,offlinePrepared?attachPending(data):data);if(offlinePrepared)await cacheOfflineRoster(data);if(mode==='admin')admin();}
+    }else if(offlinePrepared&&Date.now()-offlineCacheAt>30*60*1000){
+     const data=await decryptSnapshot(current.envelope,key);await cacheOfflineRoster(data)
+    }
+    offlineMessage='';renderOfflineStatus();
    }
-  }catch(e){cloudStatus('Conexão instável · novas presenças exigem internet')}
+  }catch(e){cloudStatus(offlinePrepared||offlineOnly?'Conexão instável · presenças ficam no aparelho':'Conexão instável · novas presenças exigem internet');if(offlinePrepared||offlineOnly){offlineMessage='Conexão indisponível · aguardando sincronização.';renderOfflineStatus()}}
   finally{syncing=false}
  }
  startSync()
@@ -155,9 +168,9 @@ let cloudLoginState=null;
 async function authJSON(path,method="GET",payload=null){
  const options={method,credentials:"same-origin",cache:"no-store",headers:{}};
  if(payload){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload)}
- let r;try{r=await fetch(path,options)}catch(e){throw Error("Sem conexão com o serviço de autenticação.")}
- let data;try{data=await r.json()}catch(e){throw Error("Resposta inválida do serviço de autenticação.")}
- if(!r.ok)throw Error(data.error||"Falha na autenticação.");
+ const r=await timedFetch(path,options);
+ let data;try{data=await r.json()}catch(e){const err=Error("Resposta inválida do serviço de autenticação.");err.status=r.status;throw err}
+ if(!r.ok){const e=Error(data.error||"Falha na autenticação.");e.status=r.status;throw e}
  return data
 }
 async function teacherLogin(destination="admin"){
@@ -170,7 +183,7 @@ async function teacherLogin(destination="admin"){
 }
 let cloudVaultKey=null;
 function clearCloudSession(forget=true){
- if(forget)forgetNavigation();resetAdminFilters();clearSyncTimer();cloudReady=false;db=null;key=null;salt=null;raw=null;cloudVaultKey=null;cloudLoginState=null;
+ if(forget)forgetNavigation();offlineOnly=false;resetAdminFilters();clearSyncTimer();cloudReady=false;db=null;key=null;salt=null;raw=null;cloudVaultKey=null;cloudLoginState=null;
 }
 let cloudDestination="home",cloudRestoreState=null;
 async function cloudLogin(open=false,destination="home",restoreState=null){
@@ -213,8 +226,13 @@ async function cloudLogin(open=false,destination="home",restoreState=null){
   catch(e){
    view("login",'<section class="center"><h1>Atualizar proteção da base existente</h1><p>Informe a senha-mestra antiga uma única vez. Os registros serão preservados.</p><label>Senha antiga da base<input id="legacyVaultPW" type="password" autocomplete="off"></label>'+button("Atualizar base","upgradeLegacyVault()","go")+button("Sair","teacherLogout()")+'</section>');return;
   }
-  salt=opened.salt;key=opened.key;adoptCloud(current.envelope,current.revision,opened.data);openAuthorizedView(destination,restoreState);startSync();
- }catch(e){if(mode==="login"){clearCloudSession(!restoreState);view("login",'<section class="center"><h1>Não foi possível acessar</h1><p>Verifique a conexão ou conclua a configuração inicial.</p>'+button("Tentar novamente",restoreState?"resumeNavigation()":"cloudLogin()","go")+button("Testar sem cadastro","demo()")+'</section>');msg(e.message)}}
+  salt=opened.salt;key=opened.key;adoptCloud(current.envelope,current.revision,opened.data);
+  await initializeOfflineState();
+  if(offlinePending.length)try{await flushOfflineQueue()}catch(e){}
+  if(offlinePrepared)try{await cacheOfflineRoster(offlinePending.length?attachPending(db):db)}catch(e){}
+  if(destination==="terminal"&&offlinePending.length)db=attachPending(db);
+  openAuthorizedView(destination,restoreState);startSync();
+ }catch(e){if(mode==="login"){if((destination==="terminal"||destination==="home")&&(e.network||e.status>=500)&&await reopenOfflineTerminal(restoreState))return;clearCloudSession(!restoreState);view("login",'<section class="center"><h1>Não foi possível acessar</h1><p>Verifique a conexão ou conclua a configuração inicial.</p>'+button("Tentar novamente",restoreState?"resumeNavigation()":"cloudLogin()","go")+((e.network||e.status>=500)?button("Abrir terminal offline","openOfflineFromError()"):"")+button("Testar sem cadastro","demo()")+'</section>');msg(e.message)}}
 }
 function upgradeLegacyVault(){return run(async()=>{
  const password=$("legacyVaultPW").value;if(!password)return msg("Informe a senha antiga.");

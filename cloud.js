@@ -242,10 +242,37 @@ function upgradeLegacyVault(){return run(async()=>{
  const s=arr(rand(16)),k=await derive(cloudVaultKey,s),envelope=await encryptSnapshot(opened.data,k,s),result=await apiBase("PUT",envelope,current.revision);
  salt=s;key=k;adoptCloud(envelope,result.revision,opened.data);openAuthorizedView(cloudDestination,cloudRestoreState);startSync();
 })}
+let logoutInFlight=false;
+function terminalAccessUnavailable(){
+ const notice=offlinePrepared||offlineOnly
+  ?'Acesso do professor indisponível sem conexão. Continue registrando presenças no terminal.'
+  :'Acesso do professor indisponível sem conexão. Conecte à internet para registrar novas presenças.';
+ offlineMessage=notice;renderOfflineStatus();msg(notice);
+}
 async function teacherLogout(){
- clearCloudSession();
- try{await authJSON("/api/auth/logout","POST",{});await cloudLogin()}
- catch(e){view("login",'<section class="center"><h1>Não foi possível encerrar a sessão</h1>'+button("Tentar novamente","teacherLogout()","go")+'</section>');msg(e.message)}
+ if(logoutInFlight)return;
+ const fromTerminal=mode==="pin"&&!demoMode;
+ if(fromTerminal&&navigator.onLine===false){terminalAccessUnavailable();return}
+ if(busy){msg("Aguarde a operação atual terminar.");return}
+ logoutInFlight=true;busy=true;
+ if(!fromTerminal){
+  clearCloudSession();
+  view("login",'<section class="center"><h1>Encerrando sessão…</h1></section>');
+ }
+ try{
+  if(navigator.onLine===false)throw Error("Sem conexão com o serviço.");
+  await authJSON("/api/auth/logout","POST",{});
+  if(offlineFlushPromise)try{await offlineFlushPromise}catch(e){}
+  clearCloudSession();
+  busy=false;
+  await cloudLogin();
+ }catch(e){
+  if(fromTerminal&&mode==="pin"){terminalAccessUnavailable();startSync();return}
+  if(offlineFlushPromise)try{await offlineFlushPromise}catch(e){}
+  clearCloudSession();
+  view("login",'<section class="center"><h1>Sessão encerrada neste aparelho</h1><p>O encerramento no servidor ainda não foi confirmado. Reconecte à internet para concluir.</p>'+button("Voltar ao terminal offline","openOfflineFromError()","go")+button("Tentar novamente","teacherLogout()")+'</section>');
+  msg(e.message);
+ }finally{busy=false;logoutInFlight=false}
 }
 function exportBackupPage(){view("backup",button("Voltar aos dados","admin()")+'<section><h1>Backup protegido</h1><p>Escolha uma senha exclusiva para o arquivo. Ela será necessária para restaurá-lo.</p><label>Senha do backup<input id="exportPW" type="password" autocomplete="new-password"></label><label>Confirme a senha<input id="exportAgain" type="password" autocomplete="new-password"></label>'+button("Baixar backup","exportProtectedBackup()","go")+'</section>');timer=setTimeout(terminal,180000)}
 function exportProtectedBackup(){return run(async()=>{

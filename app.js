@@ -15,7 +15,7 @@ let demoMode=false;
 function login(){if(mode==="pin"&&!demoMode)return teacherLogout();cloudLogin()}
 function demo(){clearSyncTimer();demoMode=true;cloudReady=false;db={people:[{name:'Aluno de teste',cpf:'00000000000',id:'demo'}],logs:[]};$('demoHint').textContent='Demonstração · Use 11 zeros e toque em OK';terminal()}
 const adminPages={overview:'Visão geral',students:'Alunos',attendance:'Presenças',reports:'Relatórios',data:'Importação e exportação'};
-let adminPage='overview',attendanceDay=date(),attendanceMethod='',attendanceSlot='',rosterQuery='',rosterPage=1;
+let adminPage='overview',attendanceDay='',attendanceMethod='',attendanceSlot='',attendanceQuery='',attendancePage=1,attendancePageSize='15',rosterQuery='',rosterPage=1;
 const panelModes=['admin','profile','studentForm','import','attendanceImport','backup','merge'];
 function adminShell(m,content){
  const active=m==='profile'||m==='studentForm'?'students':m==='import'||m==='attendanceImport'||m==='backup'||m==='merge'?'data':adminPage;
@@ -51,14 +51,36 @@ function renderRoster(){
  $('rosterCount').textContent=hits.length+' aluno(s)';
  $('rosterPagination').innerHTML='<button '+(rosterPage===1?'disabled ':'')+'onclick="moveRosterPage(-1)">Anterior</button><span>Página '+rosterPage+' de '+pages+'</span><button '+(rosterPage===pages?'disabled ':'')+'onclick="moveRosterPage(1)">Próxima</button>';
 }
-function changeAttendanceDay(value){if(/^\d{4}-\d{2}-\d{2}$/.test(value)){attendanceDay=value;admin('attendance')}}
-function changeAttendanceMethod(value){if(['','CPF','Facial','Importado'].includes(value)){attendanceMethod=value;admin('attendance')}}
-function changeAttendanceSlot(v){if(['','manha','noite','extra'].includes(v)){attendanceSlot=v;admin('attendance')}}
+function refreshAttendance(reset=true){if(reset)attendancePage=1;renderAttendance();clearTimeout(timer);timer=setTimeout(terminal,180000)}
+function changeAttendanceDay(value){if(value===''||/^\d{4}-\d{2}-\d{2}$/.test(value)){attendanceDay=value;if($('attendanceDate'))$('attendanceDate').value=value;refreshAttendance()}}
+function changeAttendanceMethod(value){if(['','CPF','Facial','Importado'].includes(value)){attendanceMethod=value;refreshAttendance()}}
+function changeAttendanceSlot(v){if(['','manha','noite','extra'].includes(v)){attendanceSlot=v;refreshAttendance()}}
+function searchAttendance(v){attendanceQuery=v;refreshAttendance()}
+function changeAttendancePageSize(v){if(['15','30','50','100','all'].includes(v)){attendancePageSize=v;refreshAttendance()}}
+function goAttendancePage(n){attendancePage=n;refreshAttendance(false)}
+function clearAttendanceFilters(){attendanceDay='';attendanceMethod='';attendanceSlot='';attendanceQuery='';attendancePage=1;admin('attendance')}
 function attendanceContent(){
- const all=db.logs.filter(l=>l.day===attendanceDay),present=new Set(all.map(l=>l.id)).size;
- const filtered=all.filter(l=>(!attendanceMethod||l.method===attendanceMethod)&&(!attendanceSlot||(attendanceSlot==='extra'?String(l.sessionId||'').startsWith('extra-'):l.sessionId===attendanceSlot))).slice().sort((a,b)=>String(b.time).localeCompare(String(a.time)));
- return panelHeading('Presenças','Consulte os registros por dia e método.',button('Abrir terminal','terminal()','go'))+
- '<div class="panel-stats">'+stat('Alunos presentes',present)+stat('Presenças em treinos',all.length)+stat('Via facial',all.filter(l=>l.method==='Facial').length)+stat('Via CPF',all.filter(l=>l.method==='CPF').length)+stat('Importadas',all.filter(l=>l.method==='Importado').length)+'</div><section><div class="panel-toolbar"><label>Data<input type="date" id="attendanceDate" value="'+attendanceDay+'" onchange="changeAttendanceDay(this.value)"></label><label>Método<select onchange="changeAttendanceMethod(this.value)"><option value="">Todos</option><option value="Facial" '+(attendanceMethod==='Facial'?'selected':'')+'>Facial</option><option value="CPF" '+(attendanceMethod==='CPF'?'selected':'')+'>CPF</option><option value="Importado" '+(attendanceMethod==='Importado'?'selected':'')+'>Importado</option></select></label>'+'<label>Treino<select onchange="changeAttendanceSlot(this.value)"><option value="">Todos</option><option value="manha" '+(attendanceSlot==='manha'?'selected':'')+'>Manhã</option><option value="noite" '+(attendanceSlot==='noite'?'selected':'')+'>Noite</option><option value="extra" '+(attendanceSlot==='extra'?'selected':'')+'>Extra</option></select></label>'+button('Hoje','changeAttendanceDay(date())')+'</div>'+tableWrap(['Aluno','Data','Hora','Treino','Método'],presenceRows(filtered),'Nenhuma presença para os filtros selecionados.')+'</section>'
+ const option=(v,label,current)=>'<option value="'+v+'" '+(current===v?'selected':'')+'>'+label+'</option>';
+ return panelHeading('Presenças','Consulte todo o histórico ou filtre por aluno, data e treino.',button('Abrir terminal','terminal()','go'))+
+ '<div class="panel-stats" id="attendanceStats"></div><section>'+
+ '<div class="attendance-filters"><label class="attendance-search">Buscar por nome<input id="attendanceSearch" type="search" placeholder="Digite o nome do aluno" oninput="searchAttendance(this.value)" autocomplete="off"></label><div class="panel-toolbar attendance-toolbar"><label>Data<input type="date" id="attendanceDate" value="'+attendanceDay+'" onchange="changeAttendanceDay(this.value)"></label><label>Método<select onchange="changeAttendanceMethod(this.value)">'+[['','Todos'],['Facial','Facial'],['CPF','CPF'],['Importado','Importado']].map(([v,l])=>option(v,l,attendanceMethod)).join('')+'</select></label><label>Treino<select onchange="changeAttendanceSlot(this.value)">'+[['','Todos'],['manha','Manhã'],['noite','Noite'],['extra','Extra']].map(([v,l])=>option(v,l,attendanceSlot)).join('')+'</select></label></div><div class="attendance-quick"><button id="attendanceAll" onclick="changeAttendanceDay(\'\')">Todas as datas</button><button id="attendanceToday" onclick="changeAttendanceDay(date())">Hoje</button>'+button('Limpar filtros','clearAttendanceFilters()')+'</div></div>'+
+ '<div class="attendance-list-head"><span id="attendanceCount" class="panel-count" aria-live="polite"></span><label>Por página <select aria-label="Registros por página" onchange="changeAttendancePageSize(this.value)">'+[['15','15'],['30','30'],['50','50'],['100','100'],['all','Todos']].map(([v,l])=>option(v,l,attendancePageSize)).join('')+'</select></label></div>'+
+ '<div id="attendanceTable"></div><div class="panel-pagination" id="attendancePagination"></div></section>'
+}
+function renderAttendance(){
+ if(!$('attendanceTable'))return;
+ const q=normalized(attendanceQuery||''),names=new Map(db.people.map(p=>[p.id,normalized(String(p.name||''))]));
+ const filtered=db.logs.filter(l=>(!attendanceDay||l.day===attendanceDay)&&(!attendanceMethod||l.method===attendanceMethod)&&(!attendanceSlot||(attendanceSlot==='extra'?String(l.sessionId||'').startsWith('extra-'):l.sessionId===attendanceSlot))&&(!q||(names.get(l.id)||'').includes(q))).slice().sort((a,b)=>(b.day+' '+(b.time||'')).localeCompare(a.day+' '+(a.time||''))||studentName(a.id).localeCompare(studentName(b.id),'pt-BR'));
+ const size=attendancePageSize==='all'?Math.max(1,filtered.length):Number(attendancePageSize),pages=Math.max(1,Math.ceil(filtered.length/size));attendancePage=Math.max(1,Math.min(attendancePage,pages));
+ const start=(attendancePage-1)*size,end=Math.min(start+size,filtered.length);
+ $('attendanceStats').innerHTML=stat('Alunos presentes',new Set(filtered.map(l=>l.id)).size)+stat('Presenças em treinos',filtered.length)+stat('Via facial',filtered.filter(l=>l.method==='Facial').length)+stat('Via CPF',filtered.filter(l=>l.method==='CPF').length)+stat('Importadas',filtered.filter(l=>l.method==='Importado').length);
+ $('attendanceCount').textContent=filtered.length?'Mostrando '+(start+1)+'–'+end+' de '+filtered.length+' presenças':'0 presenças encontradas';
+ $('attendanceTable').innerHTML=tableWrap(['Aluno','Data','Hora','Treino','Método'],presenceRows(filtered.slice(start,end)),'Nenhuma presença para os filtros selecionados.');
+ $('attendancePagination').innerHTML='<button '+(attendancePage===1?'disabled ':'')+'onclick="goAttendancePage(1)" aria-label="Primeira página">Primeira</button><button '+(attendancePage===1?'disabled ':'')+'onclick="goAttendancePage('+(attendancePage-1)+')">Anterior</button><span>Página '+attendancePage+' de '+pages+'</span><button '+(attendancePage===pages?'disabled ':'')+'onclick="goAttendancePage('+(attendancePage+1)+')">Próxima</button><button '+(attendancePage===pages?'disabled ':'')+'onclick="goAttendancePage('+pages+')" aria-label="Última página">Última</button>';
+ $('attendanceAll').className=attendanceDay===''?'go':'';
+ $('attendanceToday').className=attendanceDay===date()?'go':'';
+ $('attendanceAll').setAttribute('aria-pressed',String(attendanceDay===''));
+ $('attendanceToday').setAttribute('aria-pressed',String(attendanceDay===date()));
 }
 function reportIdentifier(p){
  const id=String(p.registrationNo||p.sourceId||'').trim();if(id)return 'ID '+id;
@@ -78,14 +100,16 @@ function dataContent(){
  return panelHeading('Importação e exportação','Gerencie os arquivos e backups da base central.')+
  '<div class="panel-data-grid"><section><h2>Importar alunos</h2><p>Adicione alunos de um arquivo Excel com revisão antes de confirmar.</p>'+button('Importar Excel','openImport()','go')+'</section><section><h2>Importar histórico de presenças</h2><p>Importe a frequência anterior de um relatório Excel com a aba Detalhe.</p>'+button('Importar presenças','openAttendanceImport()','go')+'</section><section><h2>Importar backup</h2><p>Combine registros de um backup protegido com a base atual.</p>'+button('Importar dados antigos','mergePage()')+'</section><section><h2>Exportar backup</h2><p>Baixe uma cópia criptografada dos cadastros e das presenças.</p>'+button('Baixar backup protegido','exportBackupPage()')+'</section><section><h2>Exportar relatórios</h2><p>Escolha o mês e baixe as presenças em CSV para abrir no Excel.</p>'+button('Abrir relatórios','navigateAdmin(\'reports\')')+'</section></div>'
 }
-function resetAdminFilters(){adminPage="overview";rosterQuery="";rosterPage=1;attendanceDay=date();attendanceMethod="";attendanceSlot="";month=date().slice(0,7)}
+function resetAdminFilters(){adminPage="overview";rosterQuery="";rosterPage=1;attendanceDay="";attendanceMethod="";attendanceSlot="";attendanceQuery="";attendancePage=1;attendancePageSize="15";month=date().slice(0,7)}
 function admin(page=adminPage){
  const focused=page==="students"&&document.activeElement&&document.activeElement.id==="rosterSearch";
+ const attendanceFocused=page==="attendance"&&document.activeElement&&document.activeElement.id==="attendanceSearch";
  if(!db)return cloudLogin();
  if(!adminPages[page])page='overview';adminPage=page;
  const html=page==='students'?rosterContent():page==='attendance'?attendanceContent():page==='reports'?reportsContent():page==='data'?dataContent():overviewContent();
  view('admin',html);
  if(page==='students'){$('rosterSearch').value=rosterQuery;renderRoster();if(focused)$('rosterSearch').focus()}
+ if(page==='attendance'){$('attendanceSearch').value=attendanceQuery;renderAttendance();if(attendanceFocused)$('attendanceSearch').focus()}
  timer=setTimeout(terminal,180000)
 }
 function changeMonth(s){if(/^\d{4}-\d{2}$/.test(s)){month=s;admin('reports')}}

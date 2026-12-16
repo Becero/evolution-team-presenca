@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), slot='tatame.v1.'+location.pathname.replace(/index.html$/,''),enc=typeof TextEncoder==="undefined"?{encode:s=>Uint8Array.from(unescape(encodeURIComponent(s)),c=>c.charCodeAt(0))}:new TextEncoder(),bytes=s=>enc.encode(s),rand=n=>crypto.getRandomValues(new Uint8Array(n)),arr=x=>Array.from(new Uint8Array(x)),store=()=>localStorage.getItem(slot),button=(s,f,c='')=>'<button class="'+c+'" onclick="'+f+'">'+s+'</button>',esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),two=n=>('0'+n).slice(-2),date=()=>{let d=new Date();return d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())};
 let db,key,salt,raw,entry='',mode='',timer,stream,epoch=0,loading,month=date().slice(0,7),fails=0,until=0,busy=false,continuousCamera=false,holdUntil=0,lastCheckedId=null;
 function msg(s){if(s)window.scrollTo(0,0);$('msg').textContent=s}
-function view(m,h){if(m!=='studentForm'){photoDraft='';photoLoading=false;photoRevision++}pending=[];clearTimeout(timer);stopCam();mode=m;msg('');$('app').innerHTML=h;$('top').innerHTML=m==='pin'?button(demoMode?'Sair do teste':'Professor','login()'):m==='admin'?button('Terminal facial / CPF','terminal()','lime'):'';$('day').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});window.scrollTo(0,0)}
+function view(m,h){if(m!=='studentForm'){photoDraft='';photoLoading=false;photoRevision++}pending=[];clearTimeout(timer);stopCam();mode=m;msg('');const panel=panelModes.includes(m);document.body.classList.toggle('admin-ui',panel);$('app').innerHTML=panel?adminShell(m,h):h;$('top').innerHTML=m==='pin'?button(demoMode?'Sair do teste':'Professor','login()'):panel?'Painel do professor':'';$('day').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});window.scrollTo(0,0)}
 function stopCam(){continuousCamera=false;holdUntil=0;lastCheckedId=null;$('status').className='';epoch++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;releasePhotoCamera();$('v').srcObject=null;$('cam').hidden=true}
 async function derive(p,s){let k=await crypto.subtle.importKey('raw',bytes(p),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:new Uint8Array(s),iterations:210000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 async function save(next){if(demoMode){db=next;return}await saveCentral(next)}
@@ -13,10 +13,74 @@ async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){msg(e.me
 let demoMode=false;
 function login(){if(mode==="pin"&&!demoMode)return teacherLogout();cloudLogin()}
 function demo(){clearSyncTimer();demoMode=true;cloudReady=false;db={people:[{name:'Aluno de teste',cpf:'00000000000',id:'demo'}],logs:[]};$('demoHint').textContent='Demonstração · Use 11 zeros e toque em OK';terminal()}
-function admin(){
-let logs=db.logs.filter(l=>l.day.slice(0,7)===month),rows=db.people.map(p=>[p.name+(p.belt?' · '+p.belt:''),logs.filter(l=>l.id===p.id).length,p.face?'Sim':'—']);
-view('admin','<h1>Painel do professor</h1>'+button('Atualizar base','refreshCentral()')+''+button('Novo aluno','studentForm(-1)','go')+button('Importar alunos do Excel','openImport()')+'<section><h2>Presenças por mês</h2><input id="month" type="month" value="'+month+'" onchange="changeMonth(this.value)"><p>'+logs.length+' presenças · '+db.people.length+' alunos</p><input type="search" id="rosterSearch" placeholder="Buscar por nome ou ID" oninput="filterRoster(this.value)"><table><tr><th>Aluno</th><th>Dias</th><th>Facial</th><th>Perfil</th></tr>'+rows.map((r,i)=>'<tr id="row'+i+'">'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'<td>'+button('Ver perfil','profile('+i+')')+(db.people[i].cpf?'':'<div class="pending">CPF pendente</div>')+'</td></tr>').join('')+'</table>'+button('Exportar CSV','csv()','go')+'</section><section><h2>Base compartilhada</h2><p>Todos os aparelhos sincronizam pela internet. Faça backups protegidos periodicamente.</p>'+button('Importar dados antigos','mergePage()')+''+button('Backup protegido','exportBackupPage()','go')+button('Sair','teacherLogout()')+'</section>');timer=setTimeout(terminal,180000)}
-function changeMonth(s){if(/^\d{4}-\d{2}$/.test(s)){month=s;admin()}}
+const adminPages={overview:'Visão geral',students:'Alunos',attendance:'Presenças',reports:'Relatórios',data:'Importação e exportação'};
+let adminPage='overview',attendanceDay=date(),attendanceMethod='',rosterQuery='',rosterPage=1;
+const panelModes=['admin','profile','studentForm','import','backup','merge'];
+function adminShell(m,content){
+ const active=m==='profile'||m==='studentForm'?'students':m==='import'||m==='backup'||m==='merge'?'data':adminPage;
+ const nav=Object.entries(adminPages).map(([k,label])=>'<button class="nav-link'+(active===k?' active':'')+'" '+(active===k?'aria-current="page" ':'')+'onclick="navigateAdmin(\''+k+'\')">'+label+'</button>').join('');
+ return '<div class="panel-layout"><aside class="panel-sidebar"><div class="panel-brand"><small>EVOLUTION TEAM</small><strong>Área do professor</strong></div><nav aria-label="Menu do professor">'+nav+'</nav><div class="panel-side-footer">'+button('Abrir terminal facial / CPF','terminal()','go')+button('Atualizar base','refreshCentral()')+button('Sair','teacherLogout()','nav-logout')+'</div></aside><div class="panel-content">'+content+'</div></div>'
+}
+function navigateAdmin(page){if(busy)return;if(mode==='studentForm'&&!confirm('Sair da ficha sem salvar as alterações?'))return;if(adminPages[page])admin(page)}
+function panelHeading(title,subtitle,actions=''){return '<div class="panel-heading"><div><h1>'+title+'</h1>'+(subtitle?'<p>'+subtitle+'</p>':'')+'</div><div class="panel-actions">'+actions+'</div></div>'}
+function stat(label,value,detail=''){return '<div class="panel-stat"><span>'+label+'</span><strong>'+value+'</strong>'+(detail?'<small>'+detail+'</small>':'')+'</div>'}
+function tableWrap(headers,rows,empty='Nenhum registro encontrado.'){return '<div class="panel-table-wrap"><table class="panel-table"><thead><tr>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+ (rows||'<tr><td colspan="'+headers.length+'" class="panel-empty">'+empty+'</td></tr>')+'</tbody></table></div>'}
+function studentName(id){const p=db.people.find(x=>x.id===id);return p?p.name:'Aluno não localizado'}
+function presenceRows(logs){return logs.map(l=>'<tr><td>'+esc(studentName(l.id))+'</td><td>'+esc(l.day.split('-').reverse().join('/'))+'</td><td>'+esc(l.time||'—')+'</td><td><span class="panel-tag">'+esc(l.method||'—')+'</span></td></tr>').join('')}
+function overviewContent(){
+ const today=db.logs.filter(l=>l.day===date()),monthLogs=db.logs.filter(l=>l.day.slice(0,7)===date().slice(0,7)),facials=db.people.filter(p=>p.face).length;
+ const recent=db.logs.slice().sort((a,b)=>(b.day+' '+b.time).localeCompare(a.day+' '+a.time)).slice(0,5);
+ return panelHeading('Visão geral','Acompanhe a frequência e os alunos da academia.',button('Abrir terminal','terminal()','go'))+
+ '<div class="panel-stats">'+stat('Alunos cadastrados',db.people.length)+stat('Presentes hoje',new Set(today.map(l=>l.id)).size)+stat('Presenças neste mês',monthLogs.length)+stat('Faciais cadastradas',facials,db.people.length-facials+' pendentes')+'</div>'+
+ '<div class="panel-overview-grid"><section><div class="panel-section-header"><h2>Últimas presenças</h2>'+button('Ver todas','navigateAdmin(\'attendance\')')+'</div>'+tableWrap(['Aluno','Data','Hora','Método'],presenceRows(recent),'Nenhuma presença registrada ainda.')+'</section><section class="panel-quick"><h2>Ações rápidas</h2>'+button('Cadastrar aluno','studentForm(-1)','go')+button('Consultar alunos','navigateAdmin(\'students\')')+button('Relatório mensal','navigateAdmin(\'reports\')')+button('Importar dados','navigateAdmin(\'data\')')+'</section></div>'
+}
+const rosterPerPage=12;
+function rosterContent(){
+ return panelHeading('Alunos','Gerencie cadastros, faixas e reconhecimento facial.',button('+ Novo aluno','studentForm(-1)','go'))+
+ '<section><div class="panel-toolbar"><label class="panel-search">Buscar aluno<input type="search" id="rosterSearch" placeholder="Nome, CPF ou número de cadastro" oninput="searchStudents(this.value)"></label><span id="rosterCount" class="panel-count" aria-live="polite"></span></div><div class="panel-table-wrap"><table class="panel-table"><thead><tr><th>Aluno</th><th>Faixa</th><th>CPF</th><th>Facial</th><th></th></tr></thead><tbody id="rosterRows"></tbody></table></div><div class="panel-pagination" id="rosterPagination"></div></section>'
+}
+function searchStudents(value){rosterQuery=value;rosterPage=1;renderRoster()}
+function moveRosterPage(n){rosterPage+=n;renderRoster()}
+function renderRoster(){
+ const target=$('rosterRows');if(!target)return;
+ const q=normalized(rosterQuery||''),hits=db.people.map((p,i)=>({p,i})).filter(({p})=>normalized([p.name,p.cpf,p.sourceId,p.registrationNo].filter(Boolean).join(' ')).includes(q)).sort((a,b)=>String(a.p.name).localeCompare(String(b.p.name),'pt-BR'));
+ const pages=Math.max(1,Math.ceil(hits.length/rosterPerPage));rosterPage=Math.max(1,Math.min(rosterPage,pages));
+ const slice=hits.slice((rosterPage-1)*rosterPerPage,rosterPage*rosterPerPage);
+ target.innerHTML=slice.map(({p,i})=>'<tr><td><strong>'+esc(p.name)+'</strong>'+(p.registrationNo||p.sourceId?'<small class="panel-sub">'+esc(p.registrationNo||p.sourceId)+'</small>':'')+'</td><td>'+esc(p.belt||'Não informada')+'</td><td><span class="panel-tag '+(p.cpf?'good':'warn')+'">'+(p.cpf?'Cadastrado':'Pendente')+'</span></td><td><span class="panel-tag '+(p.face?'good':'warn')+'">'+(p.face?'Cadastrada':'Pendente')+'</span></td><td>'+button('Ver perfil','profile('+i+')')+'</td></tr>').join('')||'<tr><td colspan="5" class="panel-empty">Nenhum aluno encontrado.</td></tr>';
+ $('rosterCount').textContent=hits.length+' aluno(s)';
+ $('rosterPagination').innerHTML='<button '+(rosterPage===1?'disabled ':'')+'onclick="moveRosterPage(-1)">Anterior</button><span>Página '+rosterPage+' de '+pages+'</span><button '+(rosterPage===pages?'disabled ':'')+'onclick="moveRosterPage(1)">Próxima</button>';
+}
+function changeAttendanceDay(value){if(/^\d{4}-\d{2}-\d{2}$/.test(value)){attendanceDay=value;admin('attendance')}}
+function changeAttendanceMethod(value){if(['','CPF','Facial'].includes(value)){attendanceMethod=value;admin('attendance')}}
+function attendanceContent(){
+ const all=db.logs.filter(l=>l.day===attendanceDay),present=new Set(all.map(l=>l.id)).size;
+ const filtered=all.filter(l=>!attendanceMethod||l.method===attendanceMethod).slice().sort((a,b)=>String(b.time).localeCompare(String(a.time)));
+ return panelHeading('Presenças','Consulte os registros por dia e método.',button('Abrir terminal','terminal()','go'))+
+ '<div class="panel-stats">'+stat('Presentes',present)+stat('Via facial',all.filter(l=>l.method==='Facial').length)+stat('Via CPF',all.filter(l=>l.method==='CPF').length)+'</div><section><div class="panel-toolbar"><label>Data<input type="date" id="attendanceDate" value="'+attendanceDay+'" onchange="changeAttendanceDay(this.value)"></label><label>Método<select onchange="changeAttendanceMethod(this.value)"><option value="">Todos</option><option value="Facial" '+(attendanceMethod==='Facial'?'selected':'')+'>Facial</option><option value="CPF" '+(attendanceMethod==='CPF'?'selected':'')+'>CPF</option></select></label>'+button('Hoje','changeAttendanceDay(date())')+'</div>'+tableWrap(['Aluno','Data','Hora','Método'],presenceRows(filtered),'Nenhuma presença para os filtros selecionados.')+'</section>'
+}
+function reportsContent(){
+ const logs=db.logs.filter(l=>l.day.slice(0,7)===month),count=new Map();
+ for(const l of logs){let r=count.get(l.id)||{days:new Set(),facial:0,cpf:0};r.days.add(l.day);if(l.method==='Facial')r.facial++;else if(l.method==='CPF')r.cpf++;count.set(l.id,r)}
+ const rows=db.people.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR')).map(p=>{const r=count.get(p.id);return '<tr><td>'+esc(p.name)+'</td><td>'+esc(p.belt||'—')+'</td><td><strong>'+(r?r.days.size:0)+'</strong></td><td>'+(r?r.facial:0)+'</td><td>'+(r?r.cpf:0)+'</td></tr>'}).join('');
+ return panelHeading('Relatórios','Acompanhe a frequência mensal por aluno.',button('Exportar CSV','csv()','go'))+
+ '<div class="panel-stats">'+stat('Presenças no mês',logs.length)+stat('Alunos com presença',count.size)+stat('Alunos sem presença',db.people.filter(p=>!count.has(p.id)).length)+'</div>'+
+ '<section><div class="panel-toolbar"><label>Mês de referência<input id="month" type="month" value="'+month+'" onchange="changeMonth(this.value)"></label></div>'+tableWrap(['Aluno','Faixa','Dias presentes','Facial','CPF'],rows,'Nenhum aluno cadastrado.')+'</section>'
+}
+function dataContent(){
+ return panelHeading('Importação e exportação','Gerencie os arquivos e backups da base central.')+
+ '<div class="panel-data-grid"><section><h2>Importar alunos</h2><p>Adicione alunos de um arquivo Excel com revisão antes de confirmar.</p>'+button('Importar Excel','openImport()','go')+'</section><section><h2>Importar backup</h2><p>Combine registros de um backup protegido com a base atual.</p>'+button('Importar dados antigos','mergePage()')+'</section><section><h2>Exportar backup</h2><p>Baixe uma cópia criptografada dos cadastros e das presenças.</p>'+button('Baixar backup protegido','exportBackupPage()')+'</section><section><h2>Exportar relatórios</h2><p>Escolha o mês e baixe as presenças em CSV para abrir no Excel.</p>'+button('Abrir relatórios','navigateAdmin(\'reports\')')+'</section></div>'
+}
+function resetAdminFilters(){adminPage="overview";rosterQuery="";rosterPage=1;attendanceDay=date();attendanceMethod="";month=date().slice(0,7)}
+function admin(page=adminPage){
+ const focused=page==="students"&&document.activeElement&&document.activeElement.id==="rosterSearch";
+ if(!db)return cloudLogin();
+ if(!adminPages[page])page='overview';adminPage=page;
+ const html=page==='students'?rosterContent():page==='attendance'?attendanceContent():page==='reports'?reportsContent():page==='data'?dataContent():overviewContent();
+ view('admin',html);
+ if(page==='students'){$('rosterSearch').value=rosterQuery;renderRoster();if(focused)$('rosterSearch').focus()}
+ timer=setTimeout(terminal,180000)
+}
+function changeMonth(s){if(/^\d{4}-\d{2}$/.test(s)){month=s;admin('reports')}}
 function cpfField(){
  return '<label>CPF do aluno<input id="code" type="text" autocomplete="off" inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></label>'
 }
@@ -39,10 +103,11 @@ function add(){run(async()=>{
  profile(db.people.length-1);msg('Aluno cadastrado. O check-in por CPF já está disponível.')
 })}
 function profile(i){
+ adminPage='students';
  const p=db.people[i];
  if(!p)return admin();
  const history=db.logs.filter(l=>l.id===p.id&&l.day.slice(0,7)===month);
- view('profile',button('Voltar ao painel','admin()')+'<section>'+studentInfo(p,i)+'</section><section><h2>Reconhecimento facial</h2><p>'+(p.face?'Facial cadastrada.':'Facial ainda não cadastrada.')+'</p>'+button(p.face?'Atualizar facial':'Cadastrar facial','enroll('+i+')','go')+button('Testar câmera','camera(-1)')+(p.face?button('Remover facial','removeData('+i+',false)'):'')+'<p>Recurso experimental sem prova de vida. Cadastre apenas com autorização. O CPF funciona sem câmera.</p></section><section><h2>Presença manual</h2><p>'+(p.cpf?'CPF cadastrado · ***.***.***-'+esc(p.cpf.slice(-2)):'CPF pendente. Preencha para liberar a presença manual.')+'</p>'+cpfField()+button(p.cpf?'Atualizar CPF':'Salvar CPF','updateCPF('+i+')','go')+'</section><section><h2>Presenças em '+month.split('-').reverse().join('/')+'</h2>'+(history.length?'<table><tr><th>Dia</th><th>Hora</th><th>Método</th></tr>'+history.slice().reverse().map(l=>'<tr><td>'+esc(l.day.slice(-2))+'</td><td>'+esc(l.time)+'</td><td>'+esc(l.method)+'</td></tr>').join('')+'</table>':'<p>Nenhum registro neste mês.</p>')+'</section>'+button('Excluir aluno','removeData('+i+',true)','danger'));
+ view('profile',button('Voltar aos alunos','admin()')+'<section>'+studentInfo(p,i)+'</section><section><h2>Reconhecimento facial</h2><p>'+(p.face?'Facial cadastrada.':'Facial ainda não cadastrada.')+'</p>'+button(p.face?'Atualizar facial':'Cadastrar facial','enroll('+i+')','go')+button('Testar câmera','camera(-1)')+(p.face?button('Remover facial','removeData('+i+',false)'):'')+'<p>Recurso experimental sem prova de vida. Cadastre apenas com autorização. O CPF funciona sem câmera.</p></section><section><h2>Presença manual</h2><p>'+(p.cpf?'CPF cadastrado · ***.***.***-'+esc(p.cpf.slice(-2)):'CPF pendente. Preencha para liberar a presença manual.')+'</p>'+cpfField()+button(p.cpf?'Atualizar CPF':'Salvar CPF','updateCPF('+i+')','go')+'</section><section><h2>Presenças em '+month.split('-').reverse().join('/')+'</h2>'+(history.length?'<table><tr><th>Dia</th><th>Hora</th><th>Método</th></tr>'+history.slice().reverse().map(l=>'<tr><td>'+esc(l.day.slice(-2))+'</td><td>'+esc(l.time)+'</td><td>'+esc(l.method)+'</td></tr>').join('')+'</table>':'<p>Nenhum registro neste mês.</p>')+'</section>'+button('Excluir aluno','removeData('+i+',true)','danger'));
  timer=setTimeout(terminal,180000)
 }
 function updateCPF(i){run(async()=>{

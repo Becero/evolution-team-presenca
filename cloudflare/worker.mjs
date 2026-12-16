@@ -1,5 +1,4 @@
 import {onRequest as base} from "../functions/api/base.js";
-import {onRequestPost as bootstrap} from "../functions/api/auth/bootstrap.js";
 import {onRequestPost as login} from "../functions/api/auth/login.js";
 import {onRequestPost as logout} from "../functions/api/auth/logout.js";
 import {onRequestGet as me} from "../functions/api/auth/me.js";
@@ -9,7 +8,6 @@ import {onRequestPost as studentLogin} from "../functions/api/auth/student-login
 import {bad} from "../functions/_lib/auth.js";
 const routes={
  "/api/base":{GET:base,PUT:base},
- "/api/auth/bootstrap":{POST:bootstrap},
  "/api/auth/login":{POST:login},
  "/api/auth/logout":{POST:logout},
  "/api/auth/me":{GET:me},

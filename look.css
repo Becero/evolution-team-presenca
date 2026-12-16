@@ -179,3 +179,8 @@ textarea{width:100%;max-width:100%;border:1px solid #bccdc7;border-radius:12px;p
  .panel-stats{gap:7px}
  .panel-sidebar .mobile-menu-toggle strong{font-size:12px}
 }
+
+.offline-terminal-status{margin:14px 0 0;padding:12px;border:1px solid #dfe8e2;border-radius:12px;background:#eef5ef;text-align:left;font-size:13px;color:#164d40}
+.offline-terminal-status p{font-size:12px;margin:6px 0;color:#526762;overflow-wrap:anywhere}
+.offline-terminal-status.pending-offline{background:#fff1dc;border-color:#e7c997;color:#82531c}
+.offline-terminal-status button{font-size:12px;padding:10px;margin:4px 4px 0 0}

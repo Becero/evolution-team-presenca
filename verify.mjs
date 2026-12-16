@@ -49,4 +49,16 @@ try{
  const a={id:'a'},b={id:'b'},original={people:[a,b],logs:[]};
  const result=sandbox.mergeChanges(original,{people:[a,b],logs:[{id:'a',day:'2026-12-16'}]},{people:[a,b],logs:[{id:'b',day:'2026-12-16'}]});assert.equal(result.logs.length,2);
  const dup=sandbox.mergeChanges(original,{people:[a,b],logs:[{id:'a',day:'2026-12-16'}]},{people:[a,b],logs:[{id:'a',day:'2026-12-16'}]});assert.equal(dup.logs.length,1);console.log('PASS merge de duas presenças e deduplicação');
+ const mark=(id,day,time,method='CPF')=>({id,day,time,method});
+ const day='2026-12-16',other='2026-12-17';
+ const grouped=sandbox.normalizeAttendance([mark('a',day,'06:30'),mark('a',day,'08:30'),mark('a',day,'19:00'),mark('a',day,'21:00'),mark('a',day,'10:00'),mark('b',day,'10:30'),mark('a',day,'11:10'),mark('a',day,'12:00'),mark('a',other,'07:00')]);
+ assert.equal(grouped.filter(l=>l.id==='a'&&l.day===day).length,4);
+ assert.equal(grouped.find(l=>l.id==='b').sessionId,'extra-10:00');
+ assert.equal(grouped.find(l=>l.day===other).sessionId,'extra-07:00');
+ const concurrent=sandbox.mergeChanges(original,{people:[a,b],logs:[mark('a',day,'10:02')]},{people:[a,b],logs:[mark('a',day,'10:01','Facial'),mark('b',day,'10:01')]});
+ assert.equal(concurrent.logs.length,2);assert.equal(concurrent.logs[0].markDetails.length,2);assert.equal(concurrent.logs[0].sessionId,concurrent.logs[1].sessionId);
+ const historical=sandbox.normalizeAttendance([{id:'a',day,time:'07:00',method:'Importado',importedTimes:['07:00','08:15','19:00']}]);
+ assert.equal(historical.length,2);assert.equal(historical[0].markDetails.length,2);
+ assert.equal(JSON.stringify(sandbox.normalizeAttendance(historical)),JSON.stringify(historical));
+ console.log('PASS aulas manhã/noite, extras de 90 minutos, importação histórica e concorrência');
 }finally{await mf.dispose()}

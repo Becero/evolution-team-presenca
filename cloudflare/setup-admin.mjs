@@ -22,6 +22,19 @@ function wrangler(args,input){
  if(r.status!==0)throw Error('Falhou: wrangler '+args.slice(0,2).join(' ')+'. Verifique o login e o banco vinculado.');
  return r.stdout;
 }
+export function parseWranglerJSON(output){
+ const cleaned=String(output).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'');
+ try{return JSON.parse(cleaned)}catch{}
+ const lines=cleaned.split(/\r?\n/);
+ for(let i=0;i<lines.length;i++){
+  if(!lines[i].trimStart().startsWith('['))continue;
+  for(let j=i;j<lines.length;j++){
+   if(!lines[j].trimEnd().endsWith(']'))continue;
+   try{const value=JSON.parse(lines.slice(i,j+1).join('\n'));if(Array.isArray(value))return value}catch{}
+  }
+ }
+ throw Error('Wrangler não retornou uma resposta JSON válida. Verifique a conexão e tente novamente.');
+}
 async function prompt(question,hidden=false){
  const mute=new Writable({write(_chunk,_enc,cb){cb()}});
  const rl=createInterface({input:process.stdin,output:hidden?mute:process.stdout,terminal:!!process.stdin.isTTY});
@@ -33,7 +46,7 @@ async function prompt(question,hidden=false){
  }finally{rl.close()}
 }
 function getCount(){
- const result=JSON.parse(wrangler(['d1','execute','DB','--remote','--command','SELECT COUNT(*) AS total FROM teachers','--json']));
+ const result=parseWranglerJSON(wrangler(['d1','execute','DB','--remote','--command','SELECT COUNT(*) AS total FROM teachers','--json']));
  const n=Number(result[0]?.results?.[0]?.total);
  if(!Number.isSafeInteger(n)||n<0)throw Error('Não foi possível conferir a tabela de professores.');
  return n;
@@ -51,14 +64,13 @@ async function main(){
   const dir=await mkdtemp(join(tmpdir(),'tatame-admin-'));const file=join(dir,'admin.sql');
   try{
    await writeFile(file,sql,{mode:0o600});
-   const result=JSON.parse(wrangler(['d1','execute','DB','--remote','--file',file,'--yes','--json']));
-   if(!result[0]?.success)throw Error('Não foi possível executar a criação do administrador.');
-   const check=JSON.parse(wrangler(['d1','execute','DB','--remote','--command','SELECT COUNT(*) AS total FROM teachers WHERE id='+quote(id)+' AND role=\'admin\'','--json']));
+   wrangler(['d1','execute','DB','--remote','--file',file,'--yes','--json']);
+   const check=parseWranglerJSON(wrangler(['d1','execute','DB','--remote','--command','SELECT COUNT(*) AS total FROM teachers WHERE id='+quote(id)+' AND role=\'admin\'','--json']));
    if(Number(check[0]?.results?.[0]?.total)!==1)throw Error('O administrador não foi criado. Talvez já exista uma conta.');
    console.log('Administrador criado com sucesso.');
   }finally{await rm(dir,{recursive:true,force:true})}
  }else console.log('Já existe uma conta. Nenhum usuário ou senha foi alterado.');
- const secrets=JSON.parse(wrangler(['secret','list','--format','json']));
+ const secrets=parseWranglerJSON(wrangler(['secret','list','--format','json']));
  if(!Array.isArray(secrets))throw Error('Não foi possível verificar a chave de criptografia.');
  if(!secrets.some(s=>s.name==='TATAME_VAULT_KEY')){
   wrangler(['secret','put','TATAME_VAULT_KEY'],randomBytes(32).toString('base64url')+'\n');

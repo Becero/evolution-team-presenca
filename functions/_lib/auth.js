@@ -5,7 +5,7 @@ const random=n=>crypto.getRandomValues(new Uint8Array(n));
 const digest=async s=>b64(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)));
 async function passwordHash(password,salt){
  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
- const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:unb64(salt),iterations:310000,hash:"SHA-256"},key,256);
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:unb64(salt),iterations:100000,hash:"SHA-256"},key,256);
  return b64(bits);
 }
 function same(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0}
@@ -29,13 +29,26 @@ export async function throttle(request,env,scope){
  return (result[2].results[0]?.count||0)<=10;
 }
 export function originOK(request){const origin=request.headers.get("Origin");return !!origin&&origin===new URL(request.url).origin}
-export async function createPassword(password){
- if(typeof password!=="string"||password.length<8)throw new Error("A senha deve ter pelo menos 8 caracteres.");
- const salt=b64(random(16));return {salt,hash:await passwordHash(password,salt)};
+// The hosted Workers runtime caps PBKDF2 at 100,000 iterations.
+export async function protectPasswordHash(hash,salt,pepper){
+ if(typeof pepper!=="string"||pepper.length<43)throw Error("Proteção de acesso não configurada.");
+ if(!hash.startsWith("v2$"))throw Error("Formato de senha inválido.");
+ const hmac=await crypto.subtle.importKey("raw",new TextEncoder().encode(pepper),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ return "v2p$"+b64(await crypto.subtle.sign("HMAC",hmac,new TextEncoder().encode("tatame-auth-v2|"+salt+"|"+hash)));
 }
-export async function verifyPassword(password,salt,expected){
+export async function createPassword(password,pepper=null){
+ if(typeof password!=="string"||password.length<8)throw new Error("A senha deve ter pelo menos 8 caracteres.");
+ const salt=b64(random(16)),hash="v2$"+await passwordHash(password,salt);return {salt,hash:pepper?await protectPasswordHash(hash,salt,pepper):hash};
+}
+export async function verifyPassword(password,salt,expected,pepper=null){
  if(typeof password!=="string"||typeof salt!=="string"||typeof expected!=="string")return false;
- try{return same(await passwordHash(password,salt),expected)}catch{return false}
+ try{
+  // Legacy unversioned 310k records must be reset from the authorized CLI.
+  if(!expected.startsWith("v2$")&&!expected.startsWith("v2p$"))return false;
+  let candidate="v2$"+await passwordHash(password,salt);
+  if(expected.startsWith("v2p$"))candidate=await protectPasswordHash(candidate,salt,pepper);
+  return same(candidate,expected)
+ }catch{return false}
 }
 export function username(value){return typeof value==="string"?value.trim().toLowerCase():""}
 export async function session(request,env){
@@ -58,7 +71,7 @@ export async function newSession(env,teacherId){
  return token;
 }
 export async function createTeacher(env,{username:login,displayName,password,role="teacher",initial=false}){
- const creds=await createPassword(password),id=crypto.randomUUID();
+ const creds=await createPassword(password,env.TATAME_VAULT_KEY),id=crypto.randomUUID();
  const sql=initial?"INSERT INTO teachers (id,username,display_name,password_salt,password_hash,role,active,created_at) SELECT ?,?,?,?,?,?,1,unixepoch() WHERE NOT EXISTS (SELECT 1 FROM teachers)":"INSERT INTO teachers (id,username,display_name,password_salt,password_hash,role,active,created_at) VALUES (?,?,?,?,?,?,1,unixepoch())";
  const result=await env.DB.prepare(sql).bind(id,username(login),String(displayName||login).trim().slice(0,100),creds.salt,creds.hash,role).run();
  if(result.meta.changes!==1)throw Error("Admin já existe");

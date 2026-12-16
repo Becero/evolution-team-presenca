@@ -60,13 +60,19 @@ function attendanceContent(){
  return panelHeading('Presenças','Consulte os registros por dia e método.',button('Abrir terminal','terminal()','go'))+
  '<div class="panel-stats">'+stat('Alunos presentes',present)+stat('Presenças em treinos',all.length)+stat('Via facial',all.filter(l=>l.method==='Facial').length)+stat('Via CPF',all.filter(l=>l.method==='CPF').length)+stat('Importadas',all.filter(l=>l.method==='Importado').length)+'</div><section><div class="panel-toolbar"><label>Data<input type="date" id="attendanceDate" value="'+attendanceDay+'" onchange="changeAttendanceDay(this.value)"></label><label>Método<select onchange="changeAttendanceMethod(this.value)"><option value="">Todos</option><option value="Facial" '+(attendanceMethod==='Facial'?'selected':'')+'>Facial</option><option value="CPF" '+(attendanceMethod==='CPF'?'selected':'')+'>CPF</option><option value="Importado" '+(attendanceMethod==='Importado'?'selected':'')+'>Importado</option></select></label>'+'<label>Treino<select onchange="changeAttendanceSlot(this.value)"><option value="">Todos</option><option value="manha" '+(attendanceSlot==='manha'?'selected':'')+'>Manhã</option><option value="noite" '+(attendanceSlot==='noite'?'selected':'')+'>Noite</option><option value="extra" '+(attendanceSlot==='extra'?'selected':'')+'>Extra</option></select></label>'+button('Hoje','changeAttendanceDay(date())')+'</div>'+tableWrap(['Aluno','Data','Hora','Treino','Método'],presenceRows(filtered),'Nenhuma presença para os filtros selecionados.')+'</section>'
 }
+function reportIdentifier(p){
+ const id=String(p.registrationNo||p.sourceId||'').trim();if(id)return 'ID '+id;
+ const cpf=String(p.cpf||'').replace(/\D/g,'');if(cpf.length===11)return cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');
+ return p.id?'ID '+String(p.id):'—'
+}
+function monthlyReport(reference=month){
+ const counts=new Map();for(const l of db.logs)if(l.day.slice(0,7)===reference)counts.set(l.id,(counts.get(l.id)||0)+1);
+ return db.people.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR')).map(p=>({identifier:reportIdentifier(p),name:p.name,total:counts.get(p.id)||0}))
+}
 function reportsContent(){
- const logs=db.logs.filter(l=>l.day.slice(0,7)===month),count=new Map();
- for(const l of logs){let r=count.get(l.id)||{days:new Set(),total:0,morning:0,evening:0,extra:0,facial:0,cpf:0,imported:0};r.days.add(l.day);r.total++;if(l.sessionId==='manha')r.morning++;else if(l.sessionId==='noite')r.evening++;else if(String(l.sessionId).startsWith('extra-'))r.extra++;if(l.method==='Facial')r.facial++;else if(l.method==='CPF')r.cpf++;else if(l.method==='Importado')r.imported++;count.set(l.id,r)}
- const rows=db.people.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR')).map(p=>{const r=count.get(p.id);return '<tr><td>'+esc(p.name)+'</td><td>'+esc(p.belt||'—')+'</td><td><strong>'+(r?r.days.size:0)+'</strong></td><td><strong>'+(r?r.total:0)+'</strong></td><td>'+(r?r.morning:0)+'</td><td>'+(r?r.evening:0)+'</td><td>'+(r?r.extra:0)+'</td><td>'+(r?r.facial:0)+'</td><td>'+(r?r.cpf:0)+'</td><td>'+(r?r.imported:0)+'</td></tr>'}).join('');
- return panelHeading('Relatórios','Acompanhe a frequência mensal por aluno.',button('Exportar CSV','csv()','go'))+
- '<div class="panel-stats">'+stat('Presenças no mês',logs.length)+stat('Alunos com presença',count.size)+stat('Alunos sem presença',db.people.filter(p=>!count.has(p.id)).length)+'</div>'+
- '<section><div class="panel-toolbar"><label>Mês de referência<input id="month" type="month" value="'+month+'" onchange="changeMonth(this.value)"></label></div>'+tableWrap(['Aluno','Faixa','Dias presentes','Treinos','Manhã','Noite','Extras','Facial','CPF','Importadas'],rows,'Nenhum aluno cadastrado.')+'</section>'
+ const records=monthlyReport(),rows=records.map(r=>'<tr><td>'+esc(r.identifier)+'</td><td>'+esc(r.name)+'</td><td><strong>'+r.total+'</strong></td></tr>').join('');
+ return panelHeading('Relatório mensal','Total de presenças por aluno no mês selecionado.',button('Exportar CSV','csv()','go'))+
+ '<section><div class="panel-toolbar"><label>Mês de referência<input id="month" type="month" value="'+month+'" onchange="changeMonth(this.value)"></label></div>'+tableWrap(['ID/CPF','Nome','Presenças'],rows,'Nenhum aluno cadastrado.')+'</section>'
 }
 function dataContent(){
  return panelHeading('Importação e exportação','Gerencie os arquivos e backups da base central.')+
@@ -126,7 +132,10 @@ function removeData(i,all){
  })
 }
 function download(data,name){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:name.endsWith('csv')?'text/csv;charset=utf-8':'application/json'}));a.download=name;a.target='_blank';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
-function csv(){let rows=[['Aluno','Treinos no mês','Dias distintos','Data','Hora','Treino','Método']];db.people.forEach(p=>{let ls=db.logs.filter(l=>l.id===p.id&&l.day.slice(0,7)===month),days=new Set(ls.map(l=>l.day)).size;if(!ls.length)rows.push([p.name,0,0,'','','','']);ls.forEach(l=>rows.push([p.name,ls.length,days,l.day,l.time,attendanceLabel(l),l.method]))});download('\uFEFF'+rows.map(r=>r.map(s=>'"'+String(s).replace(/^([\s]*[=+@-])/,"'$1").replace(/"/g,'""')+'"').join(';')).join('\r\n'),'presenca-'+month+'.csv')}
+function csv(){
+ const rows=[['ID/CPF','Nome','Presenças'],...monthlyReport().map(r=>[r.identifier,r.name,r.total])];
+ download('\uFEFF'+rows.map(r=>r.map(s=>'"'+String(s).replace(/^([\s]*[=+@-])/,"'$1").replace(/"/g,'""')+'"').join(';')).join('\r\n'),'presenca-'+month+'.csv')
+}
 function terminal(){if(!demoMode&&cloudReady)startSync();if(busy){timer=setTimeout(terminal,400);return}entry='';view('pin','<section class="center"><small>CHECK-IN • JIU-JÍTSU</small><h1>Marque sua presença</h1><p id="activeSession" class="panel-tag good">'+esc(attendanceLabel({sessionId:sessionAt(date(),academyClock().time,db.logs)}))+'</p>'+button('Abrir câmera · reconhecimento facial','camera(-2)','go')+(db.people.some(p=>p.face)?'':'<p class="mini">Nenhuma biometria facial cadastrada ainda. O professor pode cadastrá-la no perfil do aluno.</p>')+'<p>Ou digite os 11 números do seu CPF</p>'+'<div class="dots" id="dots"></div><div class="pad">'+[1,2,3,4,5,6,7,8,9,'⌫',0,'OK'].map((x,i)=>button(x,'tap('+i+')',i===11?'lime':'')).join('')+'</div></section>');dots()}
 function dots(){$('dots').textContent='●'.repeat(entry.length)+'○'.repeat(11-entry.length)}
 function tap(i){

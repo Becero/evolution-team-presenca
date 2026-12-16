@@ -12,7 +12,7 @@ function unpackCipher(data){return typeof data==='string'?Uint8Array.from(atob(d
 
 async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){msg(e.message||'Falha ao salvar. Confira o espaço disponível.')}finally{busy=false}}
 let demoMode=false;
-function login(){if(mode==="pin"&&offlineOnly)return cloudLogin(false,"terminal",readNavigation());if(mode==="pin"&&!demoMode)return teacherLogout();return cloudLogin()}
+function login(){if(mode==="pin"&&!demoMode)return teacherLogout();return cloudLogin()}
 function demo(){clearSyncTimer();demoMode=true;cloudReady=false;db={people:[{name:'Aluno de teste',cpf:'00000000000',id:'demo'}],logs:[]};$('demoHint').textContent='Demonstração · Use 11 zeros e toque em OK';terminal()}
 const adminPages={overview:'Visão geral',students:'Alunos',attendance:'Presenças',reports:'Relatórios',data:'Importação e exportação'};
 let mobileMenuOpen=false,adminPage='overview',attendanceMonth='',attendanceStart='',attendanceEnd='',attendanceMethod='',attendanceSlot='',attendanceQuery='',attendancePage=1,attendancePageSize='15',rosterQuery='',rosterPage=1;

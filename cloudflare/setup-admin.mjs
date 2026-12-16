@@ -51,10 +51,37 @@ function getCount(){
  if(!Number.isSafeInteger(n)||n<0)throw Error('Não foi possível conferir a tabela de professores.');
  return n;
 }
+export async function resetAdminSQL(id,password){
+ if(typeof password!=='string'||password.length<8||password.length>256)throw Error('Senha deve ter entre 8 e 256 caracteres.');
+ const {salt,hash}=await createPassword(password);
+ const sql="UPDATE teachers SET password_salt="+quote(salt)+",password_hash="+quote(hash)+" WHERE id="+quote(id)+" AND role='admin' AND active=1;\nDELETE FROM sessions WHERE teacher_id="+quote(id)+";";
+ return {sql,salt};
+}
+async function resetAdmin(){
+ const login=username(await prompt('Usuário do administrador existente: '));
+ if(!/^[a-z0-9._-]{3,40}$/.test(login))throw Error('Usuário inválido.');
+ const result=parseWranglerJSON(wrangler(['d1','execute','DB','--remote','--command',"SELECT id FROM teachers WHERE username="+quote(login)+" AND role='admin' AND active=1",'--json']));
+ const id=result[0]?.results?.[0]?.id;
+ if(!id)throw Error('Administrador não localizado. Nenhum dado foi alterado.');
+ const password=await prompt('Nova senha (mínimo 8 caracteres): ',true);
+ const confirmation=await prompt('Confirme a nova senha: ',true);
+ if(password!==confirmation)throw Error('As senhas não coincidem. Nada foi alterado.');
+ if(password==='12345678')throw Error('Escolha outra senha: essa sequência é previsível e não é segura.');
+ const {sql,salt}=await resetAdminSQL(id,password);
+ const dir=await mkdtemp(join(tmpdir(),'tatame-reset-'));const file=join(dir,'reset.sql');
+ try{
+  await writeFile(file,sql,{mode:0o600});
+  wrangler(['d1','execute','DB','--remote','--file',file,'--yes','--json']);
+  const check=parseWranglerJSON(wrangler(['d1','execute','DB','--remote','--command','SELECT COUNT(*) AS total FROM teachers WHERE id='+quote(id)+' AND password_salt='+quote(salt),'--json']));
+  if(Number(check[0]?.results?.[0]?.total)!==1)throw Error('Não foi possível confirmar a redefinição.');
+  console.log('Senha atualizada. Sessões antigas encerradas. Nenhum aluno ou presença foi alterado.');
+ }finally{await rm(dir,{recursive:true,force:true})}
+}
 async function main(){
  if(!process.stdin.isTTY)throw Error('Execute em um terminal interativo.');
  const count=getCount();
- if(count===0){
+ if(process.argv.includes("--reset-password")){if(count===0)throw Error("Não há administrador cadastrado.");await resetAdmin()}
+ else if(count===0){
   const login=await prompt('Usuário do administrador: ');
   const name=await prompt('Nome do administrador: ');
   const password=await prompt('Senha (mínimo 8 caracteres): ',true);

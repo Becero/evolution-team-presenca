@@ -9,12 +9,12 @@ import { pathToFileURL } from 'node:url';
 import { createPassword, username } from '../functions/_lib/auth.js';
 
 const quote = s => "'" + String(s).replaceAll("'", "''") + "'";
-export async function initialAdminSQL(login, name, password) {
+export async function initialAdminSQL(login, name, password, id=randomUUID()) {
  login=username(login); name=String(name||login).trim().slice(0,100);
  if(!/^[a-z0-9._-]{3,40}$/.test(login))throw Error('Usuário inválido: use de 3 a 40 letras, números, ponto, hífen ou sublinhado.');
  if(typeof password!=='string'||password.length<12||password.length>256)throw Error('Senha deve ter entre 12 e 256 caracteres.');
  const {salt,hash}=await createPassword(password);
- return 'INSERT INTO teachers (id,username,display_name,password_salt,password_hash,role,active,created_at) SELECT '+[randomUUID(),login,name,salt,hash,'admin'].map(quote).join(',')+',1,unixepoch() WHERE NOT EXISTS (SELECT 1 FROM teachers);';
+ return 'INSERT INTO teachers (id,username,display_name,password_salt,password_hash,role,active,created_at) SELECT '+[id,login,name,salt,hash,'admin'].map(quote).join(',')+',1,unixepoch() WHERE NOT EXISTS (SELECT 1 FROM teachers);';
 }
 const bin=resolve('node_modules/wrangler/bin/wrangler.js');
 function wrangler(args,input){
@@ -47,12 +47,14 @@ async function main(){
   const password=await prompt('Senha (mínimo 12 caracteres): ',true);
   const confirmation=await prompt('Confirme a senha: ',true);
   if(password!==confirmation)throw Error('As senhas não coincidem. Nada foi alterado.');
-  const sql=await initialAdminSQL(login,name,password);
+  const id=randomUUID(),sql=await initialAdminSQL(login,name,password,id);
   const dir=await mkdtemp(join(tmpdir(),'tatame-admin-'));const file=join(dir,'admin.sql');
   try{
    await writeFile(file,sql,{mode:0o600});
    const result=JSON.parse(wrangler(['d1','execute','DB','--remote','--file',file,'--yes','--json']));
-   if(!result[0]?.success||Number(result[0]?.meta?.changes)!==1)throw Error('O administrador não foi criado. Talvez já exista uma conta.');
+   if(!result[0]?.success)throw Error('Não foi possível executar a criação do administrador.');
+   const check=JSON.parse(wrangler(['d1','execute','DB','--remote','--command','SELECT COUNT(*) AS total FROM teachers WHERE id='+quote(id)+' AND role=\'admin\'','--json']));
+   if(Number(check[0]?.results?.[0]?.total)!==1)throw Error('O administrador não foi criado. Talvez já exista uma conta.');
    console.log('Administrador criado com sucesso.');
   }finally{await rm(dir,{recursive:true,force:true})}
  }else console.log('Já existe uma conta. Nenhum usuário ou senha foi alterado.');

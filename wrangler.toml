@@ -1,13 +1,14 @@
-name = "evolution-team-presenca"
-compatibility_date = "2026-12-16"
-pages_build_output_dir = "."
+name = "evolution-team-presenca-free"
+main = "cloudflare/worker.mjs"
+compatibility_date = "2026-05-22"
+workers_dev = true
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "evolution-team-auth"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_name = "evolution-team-presenca-free"
 migrations_dir = "migrations"
-
-[[r2_buckets]]
-binding = "BUCKET"
-bucket_name = "evolution-team-presenca"

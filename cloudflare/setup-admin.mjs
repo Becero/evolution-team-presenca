@@ -12,7 +12,7 @@ const quote = s => "'" + String(s).replaceAll("'", "''") + "'";
 export async function initialAdminSQL(login, name, password, id=randomUUID()) {
  login=username(login); name=String(name||login).trim().slice(0,100);
  if(!/^[a-z0-9._-]{3,40}$/.test(login))throw Error('Usuário inválido: use de 3 a 40 letras, números, ponto, hífen ou sublinhado.');
- if(typeof password!=='string'||password.length<12||password.length>256)throw Error('Senha deve ter entre 12 e 256 caracteres.');
+ if(typeof password!=='string'||password.length<8||password.length>256)throw Error('Senha deve ter entre 8 e 256 caracteres.');
  const {salt,hash}=await createPassword(password);
  return 'INSERT INTO teachers (id,username,display_name,password_salt,password_hash,role,active,created_at) SELECT '+[id,login,name,salt,hash,'admin'].map(quote).join(',')+',1,unixepoch() WHERE NOT EXISTS (SELECT 1 FROM teachers);';
 }
@@ -44,7 +44,7 @@ async function main(){
  if(count===0){
   const login=await prompt('Usuário do administrador: ');
   const name=await prompt('Nome do administrador: ');
-  const password=await prompt('Senha (mínimo 12 caracteres): ',true);
+  const password=await prompt('Senha (mínimo 8 caracteres): ',true);
   const confirmation=await prompt('Confirme a senha: ',true);
   if(password!==confirmation)throw Error('As senhas não coincidem. Nada foi alterado.');
   const id=randomUUID(),sql=await initialAdminSQL(login,name,password,id);

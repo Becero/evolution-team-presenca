@@ -101,3 +101,81 @@ textarea{width:100%;max-width:100%;border:1px solid #bccdc7;border-radius:12px;p
 .attendance-period-error{margin:0;color:#a13a21;font-size:13px;font-weight:600}
 .attendance-period-error:empty{display:none}
 @media(max-width:500px){.attendance-period label{max-width:none;flex:1 1 125px}}
+
+/* Mobile layout: no page-width overflow, and tables become readable records. */
+.mobile-menu-toggle{display:none}
+@media(max-width:760px){
+ html,body{width:100%;max-width:100%;overflow-x:hidden}
+ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ header,main,#app,.panel-layout,.panel-sidebar,.panel-content,.panel-content>section,.panel-overview-grid,.panel-data-grid,.panel-stats,.attendance-filters,.panel-table-wrap{min-width:0;max-width:100%}
+ .admin-ui header{gap:12px;padding:12px 16px;min-height:60px}
+ .admin-ui header b{font-size:17px;letter-spacing:2px;white-space:nowrap;flex-shrink:0}
+ .admin-ui header i{width:22px;height:16px;border-width:5px;margin-right:7px}
+ .admin-ui #top{font-size:11px;line-height:1.3;min-width:0;max-width:45%;text-align:right;overflow-wrap:break-word}
+ .admin-ui main{width:100%;padding:12px}
+ .panel-layout,.panel-content{width:100%}
+ .panel-sidebar{padding:8px;margin:0 0 16px}
+ .panel-sidebar .mobile-menu-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:10px 12px;margin:0;background:#edf4ef;color:#164c37;text-align:left}
+ .mobile-menu-toggle>span:first-child{font-size:13px;color:#587063;font-weight:650}
+ .mobile-menu-toggle strong{font-size:13px;white-space:normal;overflow-wrap:anywhere;text-align:right;flex:1}
+ .mobile-menu-arrow{font-size:15px}
+ .panel-sidebar.mobile-open .mobile-menu-arrow{transform:rotate(180deg)}
+ .panel-sidebar nav,.panel-sidebar .panel-side-footer{display:none}
+ .panel-sidebar.mobile-open nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;overflow:visible;margin-top:9px;padding:0}
+ .panel-sidebar nav .nav-link{min-width:0;width:100%;min-height:44px;padding:11px 8px;white-space:normal;overflow-wrap:anywhere;text-align:center;font-size:12px}
+ .panel-sidebar nav .nav-link:last-child{grid-column:1/-1}
+ .panel-sidebar.mobile-open .panel-side-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .panel-side-footer button{min-width:0;min-height:44px;padding:9px;white-space:normal;overflow-wrap:anywhere}
+ .panel-side-footer button:first-child{grid-column:1/-1}
+ .panel-heading{gap:10px}
+ .panel-heading>div{min-width:0;max-width:100%}
+ .panel-heading h1{font-size:26px;overflow-wrap:anywhere}
+ .panel-heading p{font-size:13px;overflow-wrap:anywhere}
+ .panel-stat{padding:12px;min-width:0;overflow-wrap:anywhere}
+ .panel-stat span{line-height:1.35;font-size:12px;margin-bottom:8px}
+ .panel-stat strong{font-size:27px}
+ .panel-stat small{font-size:11px;line-height:1.35}
+ .panel-stats{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .panel-stats>.panel-stat:last-child:nth-child(odd){grid-column:1/-1}
+ .admin-ui #app section{min-width:0;width:100%;max-width:100%;padding:12px}
+ .panel-overview-grid>section,.panel-data-grid>section{min-width:0;max-width:100%}
+ .panel-section-header{flex-wrap:wrap}
+ .panel-section-header button{white-space:normal}
+ .panel-quick button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+ .admin-ui .panel-content input:not([type=checkbox]),.admin-ui .panel-content select,.admin-ui .panel-content textarea,.form input{font-size:16px;min-width:0;max-width:100%;margin-left:0;margin-right:0}
+ .admin-ui .panel-content input[type=date],.admin-ui .panel-content input[type=month]{min-width:0;min-inline-size:0}
+ .admin-ui input::-webkit-date-and-time-value{text-align:left}
+ .panel-toolbar label,.attendance-period label{flex:1 1 140px;min-width:0;max-width:100%}
+ .panel-toolbar .panel-search,.attendance-search{min-width:0;max-width:100%;width:100%}
+ .attendance-filters,.attendance-list-head{width:100%}
+ .attendance-list-head label{max-width:100%}
+ .attendance-quick button{min-height:40px;max-width:100%;white-space:normal}
+ .panel-pagination{flex-wrap:wrap;justify-content:center}
+ .panel-pagination button{max-width:100%;min-height:40px}
+ .panel-table-wrap{width:100%;overflow-x:visible}
+ .panel-table{display:block;width:100%;min-width:0;max-width:100%;border-collapse:separate}
+ .panel-table thead{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+ .panel-table tbody{display:block;width:100%;min-width:0}
+ .panel-table tbody tr{display:grid;width:100%;min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;padding:12px 10px;margin:0 0 8px;background:#fff;border:1px solid #e0e9e3;border-radius:10px}
+ .panel-table tbody tr:last-child{margin-bottom:0}
+ .panel-table td{display:block;width:auto!important;max-width:100%;min-width:0;padding:0;border:0;font-size:13px;line-height:1.4;overflow-wrap:anywhere;word-break:normal}
+ .panel-table td:before{content:attr(data-label);display:block;color:#687f71;font-size:10px;font-weight:600;line-height:1.2;margin-bottom:3px}
+ .panel-table td[data-label="Aluno"],.panel-table td[data-label="Nome"]{grid-column:1/-1;font-size:15px;color:#173d2e;font-weight:650;border-bottom:1px solid #e8eee9;padding-bottom:7px}
+ .panel-table td[data-label="Nome"]{order:-1}
+ .panel-table td[data-label=""],.panel-table td.panel-empty{grid-column:1/-1}
+ .panel-table td[data-label=""]:before,.panel-table td.panel-empty:before{display:none}
+ .panel-table td.panel-empty{padding:16px 0;text-align:center}
+ .panel-table td button{width:100%;min-height:40px;white-space:normal}
+ .panel-tag{max-width:100%;white-space:normal}
+ .admin-ui .panel-content .info dd{min-width:0}
+ .admin-ui #app .profilehead>div:last-child{min-width:0;overflow-wrap:anywhere}
+ #msg,footer{overflow-wrap:anywhere;max-width:100%}
+}
+@media(max-width:380px){
+ .admin-ui main{padding:10px}
+ .admin-ui header{padding:12px}
+ .panel-stat strong{font-size:24px}
+ .panel-stat span{font-size:11px}
+ .panel-stats{gap:7px}
+ .panel-sidebar .mobile-menu-toggle strong{font-size:12px}
+}

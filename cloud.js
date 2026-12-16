@@ -96,26 +96,66 @@ async function saveCentral(next){
 }
 function readBackup(file){return new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>no(Error('Não foi possível ler o arquivo.'));reader.readAsText(file)})}
 let cloudLoginState=null;
+async function authJSON(path,method="GET",payload=null){
+ const options={method,credentials:"same-origin",cache:"no-store",headers:{}};
+ if(payload){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload)}
+ let r;try{r=await fetch(path,options)}catch(e){throw Error("Sem conexão com o serviço de autenticação.")}
+ let data;try{data=await r.json()}catch(e){throw Error("Resposta inválida do serviço de autenticação.")}
+ if(!r.ok)throw Error(data.error||"Falha na autenticação.");
+ return data
+}
+async function teacherLogin(){
+ return run(async()=>{
+  const username=$("teacherUser").value.trim(),password=$("teacherPassword").value;
+  if(!username||!password)return msg("Informe usuário e senha.");
+  await authJSON("/api/auth/login","POST",{username,password});
+  cloudLogin()
+ })
+}
+async function firstAdmin(){
+ return run(async()=>{
+  const bootstrapToken=$("bootstrapToken").value,username=$("bootstrapUser").value.trim(),displayName=$("bootstrapName").value.trim(),password=$("bootstrapPassword").value;
+  if(!bootstrapToken||!username||!password)return msg("Preencha token, usuário e senha.");
+  await authJSON("/api/auth/bootstrap","POST",{bootstrapToken,username,displayName,password});
+  cloudLogin()
+ })
+}
 async function cloudLogin(){
  clearSyncTimer();
- if(demoMode){demoMode=false;db=null;$('demoHint').textContent=''}
- entry='';view('login','<section class="center"><h1>Carregando base central…</h1><p>Conectando ao banco compartilhado.</p></section>');
+ if(demoMode){demoMode=false;db=null;$("demoHint").textContent=""}
+ entry="";view("login",'<section class="center"><h1>Verificando acesso…</h1><p>Conectando ao sistema Evolution Team.</p></section>');
  try{
-  cloudLoginState=await apiBase('GET');
-  if(mode!=='login')return;
-  const existing=!!cloudLoginState.envelope,local=!!protectedLocal();
-  let html='<section id="welcome"><div class="scene"><small>EVOLUTION TEAM</small><h1>Presença<br>no tatame</h1></div><div class="form"><small>BASE CENTRAL · TODOS OS APARELHOS</small><h1>'+(existing?'Acesse a academia':'Configure a base central')+'</h1>';
-  html+='<p>'+(existing?'Informe a mesma senha da academia em qualquer aparelho.':'Recomendamos começar pelo computador que possui a lista completa de alunos. Nenhum cadastro local é enviado sem sua confirmação.')+'</p>';
-  html+='<label>Senha do professor<input id="pw" type="password" autocomplete="off" placeholder="Senha da academia"></label>';
-  if(existing){html+=button('Entrar na base central','cloudUnlock("existing")'.replace(/"/g,'&quot;'),'go')}
-  else {
-   if(local)html+=button('Usar dados deste aparelho',"cloudUnlock('local')",'go')+'<p class="mini">Use a senha original deste dispositivo.</p>';
-   html+='<details '+(!local?'open':'')+'><summary>Importar backup de outro aparelho</summary><label>Arquivo de backup protegido<input id="file" type="file" accept=".json"></label>'+button('Importar para a nuvem',"cloudUnlock('restore')",'go')+'</details>';
-   html+='<details><summary>Criar base vazia</summary><label>Confirme a senha (mínimo 10 caracteres)<input id="again" type="password" autocomplete="off"></label>'+button('Criar base vazia',"cloudUnlock('new')")+'</details>'
+  const auth=await authJSON("/api/auth/me");
+  if(mode!=="login")return;
+  if(!auth.authenticated){
+   let html='<section id="welcome"><div class="scene"><small>EVOLUTION TEAM</small><h1>Presença<br>no tatame</h1></div><div class="form"><small>ACESSO SEGURO</small>';
+   if(auth.setupRequired){
+    html+='<h1>Configuração inicial</h1><p>Crie a conta de administrador. O token inicial deve ser configurado como secret BOOTSTRAP_TOKEN no Cloudflare.</p><label>Token de instalação<input id="bootstrapToken" type="password" autocomplete="off"></label><label>Nome do administrador<input id="bootstrapName" autocomplete="name"></label><label>Usuário<input id="bootstrapUser" autocomplete="username"></label><label>Senha (mínimo 12 caracteres)<input id="bootstrapPassword" type="password" autocomplete="new-password"></label>'+button("Criar administrador","firstAdmin()","go");
+   }else{
+    html+='<h1>Entrar no sistema</h1><p>Use sua conta individual de professor.</p><label>Usuário<input id="teacherUser" autocomplete="username"></label><label>Senha<input id="teacherPassword" type="password" autocomplete="current-password"></label>'+button("Entrar","teacherLogin()","go");
+   }
+   html+=button("Testar sem cadastro","demo()")+'</div></section>';
+   view("login",html);return
   }
-  html+=button('Testar sem cadastro','demo()')+(cloudReady&&db?button('Voltar ao terminal','terminal();startSync()'):'')+'</div></section>';
-  view('login',html);cloudStatus(existing?'Banco central disponível':'Aguardando configuração inicial')
- }catch(e){if(mode==='login'){view('login','<section class="center"><h1>Sem acesso à base central</h1><p>Confira a conexão à internet e abra o site com a sua conta.</p>'+button('Tentar novamente','cloudLogin()','go')+button('Testar sem cadastro','demo()')+'</section>');msg(e.message)}}
+  cloudLoginState=await apiBase("GET");
+  if(mode!=="login")return;
+  const existing=!!cloudLoginState.envelope,local=!!protectedLocal();
+  let html='<section id="welcome"><div class="scene"><small>EVOLUTION TEAM</small><h1>Presença<br>no tatame</h1></div><div class="form"><small>PROFESSOR · '+esc(auth.user.displayName||auth.user.username)+'</small><h1>'+(existing?'Desbloquear base da academia':'Configurar base da academia')+'</h1>';
+  html+='<p>Autenticação individual confirmada. A base de dados permanece protegida por criptografia e usa uma senha-mestra separada das contas dos professores.</p>';
+  html+='<label>Senha-mestra da base<input id="pw" type="password" autocomplete="off" placeholder="Senha da base"></label>';
+  if(existing){html+=button("Abrir painel","cloudUnlock('existing')","go")}
+  else{
+   if(local)html+=button("Usar dados deste aparelho","cloudUnlock('local')","go")+'<p class="mini">Use a senha original desta base local.</p>';
+   html+='<details '+(!local?'open':'')+'><summary>Importar backup protegido</summary><label>Arquivo de backup<input id="file" type="file" accept=".json"></label>'+button("Importar backup","cloudUnlock('restore')","go")+'</details>';
+   html+='<details><summary>Criar base vazia</summary><label>Confirme a senha-mestra (mínimo 12 caracteres)<input id="again" type="password" autocomplete="new-password"></label>'+button("Criar base vazia","cloudUnlock('new')")+'</details>';
+  }
+  html+=button("Sair da conta","teacherLogout()")+'</div></section>';
+  view("login",html);cloudStatus(existing?"Base central disponível":"Aguardando configuração inicial");
+ }catch(e){if(mode==="login"){view("login",'<section class="center"><h1>Não foi possível acessar</h1><p>Verifique a configuração do Cloudflare e tente novamente.</p>'+button("Tentar novamente","cloudLogin()","go")+button("Testar sem cadastro","demo()")+'</section>');msg(e.message)}}
+}
+async function teacherLogout(){
+ try{await authJSON("/api/auth/logout","POST",{});}catch(e){}
+ clearSyncTimer();cloudReady=false;db=null;key=null;salt=null;raw=null;cloudLogin()
 }
 function cloudUnlock(action){return run(async()=>{
  const p=$('pw').value;

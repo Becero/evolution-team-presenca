@@ -64,7 +64,7 @@ function readRoster(input){
 }
 function previewRoster(rows){
  pending=rows.map(r=>{
- const blocked=db.people.some(p=>p.sourceId===r.id)?'ID já cadastrado':db.people.some(p=>normalized(p.name)===normalized(r.name))?'Nome já cadastrado':'';
+ const blocked=db.people.some(p=>(p.sourceId===r.id||p.registrationNo===r.id))?'ID já cadastrado':db.people.some(p=>normalized(p.name)===normalized(r.name))?'Nome já cadastrado':'';
  return Object.assign({},r,{blocked})
  }).sort((a,b)=>Number(Boolean(b.reason))-Number(Boolean(a.reason)));
  $('preview').innerHTML='<p>'+rows.length+' registros encontrados. Confira os nomes destacados antes de marcar. O CPF e a facial serão preenchidos pelo perfil.</p><div class="commit">'+button('Importar selecionados','commitRoster()','go')+'<strong id="count"></strong></div>'+pending.map((r,i)=>'<div class="student"><input aria-label="Selecionar registro '+r.id+'" type="checkbox" id="pick'+i+'" onchange="countRoster()" '+(r.blocked?'disabled':r.reason?'':'checked')+'><div><span>ID '+r.id+'</span> <span class="pending">'+(r.blocked||r.reason)+'</span><input aria-label="Nome do registro '+r.id+'" maxlength="80" id="edit'+i+'" '+(r.blocked?'disabled':'')+'></div></div>').join('');
@@ -79,11 +79,11 @@ function commitRoster(){run(async()=>{
   const r=pending[i];if(r.blocked||!$('pick'+i).checked)continue;
   const name=$('edit'+i).value.trim();
   if(!name||name.length>80||/[\uFFFD\u3400-\u9fff]/.test(name))return msg('Revise o nome do ID '+r.id+' antes de importar.');
-  if(people.some(p=>p.sourceId===r.id||normalized(p.name)===normalized(name)))return msg('ID ou nome repetido no registro '+r.id+'. Confira a seleção.');
+  if(people.some(p=>(p.sourceId===r.id||p.registrationNo===r.id)||normalized(p.name)===normalized(name)))return msg('ID ou nome repetido no registro '+r.id+'. Confira a seleção.');
   people.push({id:rand(16).join('-'),sourceId:r.id,name})
  }
  const n=people.length-db.people.length;
  if(!n)return msg('Selecione pelo menos um aluno.');
  await save({people,logs:db.logs});admin();msg(n+' cadastros importados. Abra o perfil de cada aluno para completar o CPF e a facial.')
 })}
-function filterRoster(q){db.people.forEach((p,i)=>$('row'+i).hidden=normalized(p.name+' '+(p.sourceId||'')).indexOf(normalized(q))<0)}
+function filterRoster(q){db.people.forEach((p,i)=>$('row'+i).hidden=normalized(p.name+' '+(p.sourceId||'')+' '+(p.registrationNo||'')).indexOf(normalized(q))<0)}

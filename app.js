@@ -3,8 +3,8 @@ const $=id=>document.getElementById(id), slot='tatame.v1.'+location.pathname.rep
 function academyClock(){const d=new Date();try{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d),m={};p.forEach(x=>m[x.type]=x.value);if(m.year&&m.month&&m.day&&m.hour&&m.minute)return {day:m.year+'-'+m.month+'-'+m.day,time:(m.hour==='24'?'00':m.hour)+':'+m.minute}}catch(e){}return {day:d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate()),time:two(d.getHours())+':'+two(d.getMinutes())}}
 let db,key,salt,raw,entry='',mode='',timer,stream,epoch=0,loading,month=date().slice(0,7),fails=0,until=0,busy=false,continuousCamera=false,holdUntil=0,lastCheckedId=null;
 function msg(s){if(s)window.scrollTo(0,0);$('msg').textContent=s}
-function view(m,h){if(m!=='attendanceImport')attendanceImportRows=[];if(m!=='studentForm'){photoDraft='';photoLoading=false;photoRevision++}pending=[];clearTimeout(timer);stopCam();mode=m;msg('');const panel=panelModes.includes(m);$('tatameLogo').disabled=!panel||!cloudReady||demoMode;if(!panel)mobileMenuOpen=false;document.body.classList.toggle('admin-ui',panel);$('app').innerHTML=panel?adminShell(m,h):h;$('top').innerHTML=m==='pin'?button(demoMode?'Sair do teste':'Professor','login()'):panel?'Painel do professor':'';$('day').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});window.scrollTo(0,0)}
-function stopCam(){continuousCamera=false;holdUntil=0;lastCheckedId=null;$('status').className='';epoch++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;releasePhotoCamera();$('v').srcObject=null;$('cam').hidden=true}
+function view(m,h){if(m!=='attendanceImport')attendanceImportRows=[];if(m!=='studentForm'){photoDraft='';photoLoading=false;photoRevision++}pending=[];clearTimeout(timer);stopCam();mode=m;msg('');const panel=panelModes.includes(m);$('tatameLogo').disabled=!panel||!cloudReady||demoMode;if(!panel)mobileMenuOpen=false;document.body.classList.toggle('admin-ui',panel);$('app').innerHTML=panel?adminShell(m,h):h;$('top').innerHTML=m==='pin'?button(demoMode?'Sair do teste':'Professor','login()'):panel?'Painel do professor':'';$('day').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});window.scrollTo(0,0);rememberNavigation()}
+function stopCam(){continuousCamera=false;holdUntil=0;lastCheckedId=null;$('status').className='';epoch++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;releasePhotoCamera();$('v').srcObject=null;$('cam').hidden=true;if(mode==='pin')rememberNavigation()}
 async function derive(p,s){let k=await crypto.subtle.importKey('raw',bytes(p),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:new Uint8Array(s),iterations:210000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 async function save(next){if(demoMode){db=Object.assign({},next,{logs:normalizeAttendance(next.logs)});return}await saveCentral(next)}
 function packCipher(buf){const a=new Uint8Array(buf);let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode.apply(null,a.subarray(i,i+8192));return btoa(s)}
@@ -21,6 +21,53 @@ function adminShell(m,content){
  const active=m==='profile'||m==='studentForm'?'students':m==='import'||m==='attendanceImport'||m==='backup'||m==='merge'?'data':adminPage;
  const nav=Object.entries(adminPages).map(([k,label])=>'<button class="nav-link'+(active===k?' active':'')+'" '+(active===k?'aria-current="page" ':'')+'onclick="navigateAdmin(\''+k+'\')">'+label+'</button>').join('');
  return '<div class="panel-layout"><aside id="panelSidebar" class="panel-sidebar'+(mobileMenuOpen?' mobile-open':'')+'"><div class="panel-brand"><small>EVOLUTION TEAM</small><strong>Área do professor</strong></div><button type="button" id="mobileMenuToggle" class="mobile-menu-toggle" aria-expanded="'+String(mobileMenuOpen)+'" aria-controls="panelMobileNav panelMobileActions" onclick="toggleMobileMenu()"><span>Menu</span><strong>'+esc(adminPages[active])+'</strong><span class="mobile-menu-arrow" aria-hidden="true">▾</span></button><nav id="panelMobileNav" aria-label="Menu do professor">'+nav+'</nav><div id="panelMobileActions" class="panel-side-footer">'+button('Abrir terminal facial / CPF','terminal()','go')+button('Atualizar base','refreshCentral()')+button('Sair','teacherLogout()','nav-logout')+'</div></aside><div class="panel-content">'+content+'</div></div>'
+}
+// Only per-tab navigation metadata is retained; authentication remains server-side.
+const navigationSlot=slot+'.navigation';
+let activeStudentId=null;
+function forgetNavigation(){try{sessionStorage.removeItem(navigationSlot)}catch(e){}}
+function rememberNavigation(){
+ if(!cloudReady||demoMode||!db)return;
+ let state;
+ if(mode==='pin'||mode==='ok')state={destination:'terminal',camera:mode==='pin'&&continuousCamera};
+ else if(panelModes.includes(mode))state={destination:'admin',screen:mode,page:adminPage,studentId:activeStudentId,month,attendanceMonth,attendanceStart,attendanceEnd,attendanceMethod,attendanceSlot,attendancePage:attendanceQuery?1:attendancePage,attendancePageSize,rosterPage:rosterQuery?1:rosterPage};
+ else return;
+ try{sessionStorage.setItem(navigationSlot,JSON.stringify(state))}catch(e){}
+}
+function readNavigation(){
+ try{const v=JSON.parse(sessionStorage.getItem(navigationSlot)||'null');return v&&['admin','terminal'].includes(v.destination)?v:null}catch(e){return null}
+}
+function resumeNavigation(){const state=readNavigation();return state?cloudLogin(true,state.destination,state):login()}
+function restoreAdminFilters(state){
+ if(!state)return;
+ const validMonth=v=>typeof v==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+ if(validMonth(state.month))month=state.month;
+ attendanceMonth=validMonth(state.attendanceMonth)?state.attendanceMonth:'';
+ attendanceStart=typeof state.attendanceStart==='string'&&validAttendanceDate(state.attendanceStart)?state.attendanceStart:'';
+ attendanceEnd=typeof state.attendanceEnd==='string'&&validAttendanceDate(state.attendanceEnd)?state.attendanceEnd:'';
+ if(['','Facial','CPF','Importado'].includes(state.attendanceMethod))attendanceMethod=state.attendanceMethod;
+ if(['','manha','noite','extra'].includes(state.attendanceSlot))attendanceSlot=state.attendanceSlot;
+ if(['15','30','50','100','all'].includes(state.attendancePageSize))attendancePageSize=state.attendancePageSize;
+ const page=n=>Number.isSafeInteger(n)&&n>0&&n<100000?n:1;
+ attendancePage=page(state.attendancePage);rosterPage=page(state.rosterPage)
+}
+function openAuthorizedView(destination,state){
+ if(destination==='terminal'){
+  terminal();
+  if(state&&state.camera===true&&mode==='pin')camera(-2);
+  return
+ }
+ if(!state||state.destination!=='admin'){admin('overview');return}
+ restoreAdminFilters(state);
+ const page=Object.prototype.hasOwnProperty.call(adminPages,state.page)?state.page:'overview';adminPage=page;
+ const studentIndex=typeof state.studentId==='string'?db.people.findIndex(p=>p.id===state.studentId):-1;
+ if(state.screen==='profile'&&studentIndex>=0){profile(studentIndex);return}
+ if(state.screen==='studentForm'){if(studentIndex>=0||state.studentId===null)studentForm(studentIndex);else admin('students');return}
+ if(state.screen==='import'){openImport();return}
+ if(state.screen==='attendanceImport'){openAttendanceImport();return}
+ if(state.screen==='backup'){exportBackupPage();return}
+ if(state.screen==='merge'){mergePage();return}
+ admin(page)
 }
 function toggleMobileMenu(){mobileMenuOpen=!mobileMenuOpen;const sidebar=$('panelSidebar'),toggle=$('mobileMenuToggle');if(sidebar)sidebar.classList.toggle('mobile-open',mobileMenuOpen);if(toggle)toggle.setAttribute('aria-expanded',String(mobileMenuOpen))}
 function goLogoHome(){if(!cloudReady||demoMode||!db||!panelModes.includes(mode)||busy)return;if(adminPage==="overview"&&mode==="admin")return; navigateAdmin("overview")}
@@ -53,6 +100,7 @@ function renderRoster(){
  target.innerHTML=mobileRows(['Aluno','Faixa','CPF','Facial',''],slice.map(({p,i})=>'<tr><td><strong>'+esc(p.name)+'</strong>'+(p.registrationNo||p.sourceId?'<small class="panel-sub">'+esc(p.registrationNo||p.sourceId)+'</small>':'')+'</td><td>'+esc(p.belt||'Não informada')+'</td><td><span class="panel-tag '+(p.cpf?'good':'warn')+'">'+(p.cpf?'Cadastrado':'Pendente')+'</span></td><td><span class="panel-tag '+(p.face?'good':'warn')+'">'+(p.face?'Cadastrada':'Pendente')+'</span></td><td>'+button('Ver perfil','profile('+i+')')+'</td></tr>').join(''))||'<tr><td colspan="5" class="panel-empty">Nenhum aluno encontrado.</td></tr>';
  $('rosterCount').textContent=hits.length+' aluno(s)';
  $('rosterPagination').innerHTML='<button '+(rosterPage===1?'disabled ':'')+'onclick="moveRosterPage(-1)">Anterior</button><span>Página '+rosterPage+' de '+pages+'</span><button '+(rosterPage===pages?'disabled ':'')+'onclick="moveRosterPage(1)">Próxima</button>';
+ rememberNavigation();
 }
 function refreshAttendance(reset=true){if(reset)attendancePage=1;renderAttendance();clearTimeout(timer);timer=setTimeout(terminal,180000)}
 function validAttendanceDate(v){if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T12:00:00Z');return !isNaN(d.getTime())&&d.toISOString().slice(0,10)===v}
@@ -104,6 +152,7 @@ function renderAttendance(){
  $('attendancePagination').innerHTML='<button '+(attendancePage===1?'disabled ':'')+'onclick="goAttendancePage(1)" aria-label="Primeira página">Primeira</button><button '+(attendancePage===1?'disabled ':'')+'onclick="goAttendancePage('+(attendancePage-1)+')">Anterior</button><span>Página '+attendancePage+' de '+pages+'</span><button '+(attendancePage===pages?'disabled ':'')+'onclick="goAttendancePage('+(attendancePage+1)+')">Próxima</button><button '+(attendancePage===pages?'disabled ':'')+'onclick="goAttendancePage('+pages+')" aria-label="Última página">Última</button>';
  const all=!attendanceMonth&&!attendanceStart&&!attendanceEnd,today=!attendanceMonth&&attendanceStart===date()&&attendanceEnd===date(),currentMonth=attendanceMonth===date().slice(0,7)&&!attendanceStart&&!attendanceEnd;
  for(const [id,active] of [['attendanceAll',all],['attendanceToday',today],['attendanceCurrentMonth',currentMonth]]){$(id).className=active?'go':'';$(id).setAttribute('aria-pressed',String(active))}
+ rememberNavigation();
 
 }
 function reportIdentifier(p){
@@ -161,7 +210,7 @@ function add(){run(async()=>{
 function profile(i){
  adminPage='students';
  const p=db.people[i];
- if(!p)return admin();
+ if(!p)return admin();activeStudentId=p.id;
  const history=db.logs.filter(l=>l.id===p.id&&l.day.slice(0,7)===month);
  view('profile',button('Voltar aos alunos','admin()')+'<section>'+studentInfo(p,i)+'</section><section><h2>Reconhecimento facial</h2><p>'+(p.face?'Facial cadastrada.':'Facial ainda não cadastrada.')+'</p>'+button(p.face?'Atualizar facial':'Cadastrar facial','enroll('+i+')','go')+button('Testar câmera','camera(-1)')+(p.face?button('Remover facial','removeData('+i+',false)'):'')+'<p>Recurso experimental sem prova de vida. Cadastre apenas com autorização. O CPF funciona sem câmera.</p></section><section><h2>Presença manual</h2><p>'+(p.cpf?'CPF cadastrado · ***.***.***-'+esc(p.cpf.slice(-2)):'CPF pendente. Preencha para liberar a presença manual.')+'</p>'+cpfField()+button(p.cpf?'Atualizar CPF':'Salvar CPF','updateCPF('+i+')','go')+'</section><section><h2>Presenças em '+month.split('-').reverse().join('/')+'</h2>'+(history.length?'<table><tr><th>Dia</th><th>Hora</th><th>Treino</th><th>Método</th></tr>'+history.slice().reverse().map(l=>'<tr><td>'+esc(l.day.slice(-2))+'</td><td>'+esc(l.time)+'</td><td>'+esc(attendanceLabel(l))+'</td><td>'+esc(l.method)+'</td></tr>').join('')+'</table>':'<p>Nenhum registro neste mês.</p>')+'</section>'+button('Excluir aluno','removeData('+i+',true)','danger'));
  timer=setTimeout(terminal,180000)
@@ -253,7 +302,7 @@ async function continuousScan(token,v,status){
 async function camera(i){
  if(i===-2&&continuousCamera)return;
  stopCam();let token=epoch,person=db.people[i],v=$('v'),status=$('status');
- if(i===-2){entry='';dots();clearTimeout(timer);continuousCamera=true}
+ if(i===-2){entry='';dots();clearTimeout(timer);continuousCamera=true;rememberNavigation()}
  msg('');$('cam').hidden=false;window.scrollTo(0,0);status.textContent='Permita o acesso à câmera frontal.';
  try{
   let st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:640}}});
@@ -278,6 +327,6 @@ async function camera(i){
   if(epoch===token){stopCam();msg('Não foi possível identificar um único rosto. Tente novamente ou use o CPF.')}
  }catch(e){if(epoch===token){stopCam();loading=null;msg('Câmera ou reconhecimento indisponível. Verifique o Safari, a permissão e a conexão. Use o CPF.')}}
 }
-try{if(!githubLanding())login()}catch(e){msg('Abra pelo HTTPS em um Safari com armazenamento e criptografia disponíveis.')}
+try{if(!githubLanding())resumeNavigation()}catch(e){msg('Abra pelo HTTPS em um Safari com armazenamento e criptografia disponíveis.')}
 
 function decodeBytes(b){return typeof TextDecoder==='undefined'?decodeURIComponent(escape(arr(b).map(x=>String.fromCharCode(x)).join(''))):new TextDecoder().decode(b)}

@@ -184,3 +184,12 @@ textarea{width:100%;max-width:100%;border:1px solid #bccdc7;border-radius:12px;p
 .offline-terminal-status p{font-size:12px;margin:6px 0;color:#526762;overflow-wrap:anywhere}
 .offline-terminal-status.pending-offline{background:#fff1dc;border-color:#e7c997;color:#82531c}
 .offline-terminal-status button{font-size:12px;padding:10px;margin:4px 4px 0 0}
+
+/* Keep operational navigation separate from administrative tools. */
+.panel-sidebar .nav-group-label{display:block;padding:12px 12px 4px;margin-top:7px;border-top:1px solid #e1e8e2;color:#60786a;font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700}
+.attendance-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px;padding:6px;background:#e7eee9;border-radius:12px;max-width:100%;width:fit-content}
+.attendance-tabs button{min-height:42px;margin:0;padding:10px 16px;background:transparent;color:#365e4e;font-weight:650}
+.attendance-tabs button.go{background:#164d40;color:#fff}
+.settings-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;width:100%}
+.settings-actions button{margin:0}
+@media(max-width:760px){.panel-sidebar .nav-group-label{grid-column:1/-1;text-align:left;padding:9px 8px 3px}.attendance-tabs{width:100%}.attendance-tabs button{flex:1;min-width:0;white-space:normal;font-size:13px;padding:10px 8px}.settings-actions button{white-space:normal;min-width:0;max-width:100%}}

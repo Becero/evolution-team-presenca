@@ -47,7 +47,7 @@ function summaryRecords(data){
 }
 function openImport(){
  adminPage="data";
- view('import',button('Voltar aos dados','admin()')+'<section><h1>Importar alunos</h1><p>Escolha o relatório Excel com a aba Resumo. Apenas o ID e o nome serão lidos para cadastro. O arquivo permanece neste aparelho.</p><label>Relatório Excel (.xlsx)<input type="file" id="xlsx" accept=".xlsx" onchange="readRoster(this)"></label><div id="preview"></div></section>');
+ view('import',button('Voltar aos dados',"admin('data')")+'<section><h1>Importar alunos</h1><p>Escolha o relatório Excel com a aba Resumo. Apenas o ID e o nome serão lidos para cadastro. O arquivo permanece neste aparelho.</p><label>Relatório Excel (.xlsx)<input type="file" id="xlsx" accept=".xlsx" onchange="readRoster(this)"></label><div id="preview"></div></section>');
  resetImportTimer()
 }
 function resetImportTimer(){clearTimeout(timer);timer=setTimeout(terminal,300000)}
@@ -186,7 +186,7 @@ function planAttendance(records,people,logs){
 }
 function openAttendanceImport(){
  adminPage='data';attendanceImportRows=[];
- view('attendanceImport',button('Voltar aos dados','admin()')+'<section><h1>Importar histórico de presenças</h1><p>Selecione o relatório Excel com a aba Detalhe. Os alunos serão vinculados ao cadastro pelo ID e nome, e cada treino contará uma presença, incluindo manhã, noite e extras. As marcações anteriores não serão substituídas.</p><label>Relatório Excel (.xlsx)<input type="file" id="historyXlsx" accept=".xlsx" onchange="readAttendanceFile(this)"></label><div id="historyPreview"></div></section>');
+ view('attendanceImport',button('Voltar aos dados',"admin('data')")+'<section><h1>Importar histórico de presenças</h1><p>Selecione o relatório Excel com a aba Detalhe. Os alunos serão vinculados ao cadastro pelo ID e nome, e cada treino contará uma presença, incluindo manhã, noite e extras. As marcações anteriores não serão substituídas.</p><label>Relatório Excel (.xlsx)<input type="file" id="historyXlsx" accept=".xlsx" onchange="readAttendanceFile(this)"></label><div id="historyPreview"></div></section>');
  resetImportTimer()
 }
 function readAttendanceFile(input){

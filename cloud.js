@@ -287,13 +287,13 @@ async function teacherLogout(){
   msg(e.message);
  }finally{busy=false;logoutInFlight=false}
 }
-function exportBackupPage(){view("backup",button("Voltar aos dados","admin()")+'<section><h1>Backup protegido</h1><p>Escolha uma senha exclusiva para o arquivo. Ela será necessária para restaurá-lo.</p><label>Senha do backup<input id="exportPW" type="password" autocomplete="new-password"></label><label>Confirme a senha<input id="exportAgain" type="password" autocomplete="new-password"></label>'+button("Baixar backup","exportProtectedBackup()","go")+'</section>');timer=setTimeout(terminal,180000)}
+function exportBackupPage(){view("backup",button("Voltar aos dados","admin(\'data\')")+'<section><h1>Backup protegido</h1><p>Escolha uma senha exclusiva para o arquivo. Ela será necessária para restaurá-lo.</p><label>Senha do backup<input id="exportPW" type="password" autocomplete="new-password"></label><label>Confirme a senha<input id="exportAgain" type="password" autocomplete="new-password"></label>'+button("Baixar backup","exportProtectedBackup()","go")+'</section>');timer=setTimeout(terminal,180000)}
 function exportProtectedBackup(){return run(async()=>{
  const p=$("exportPW").value;if(p.length<12||p!==$("exportAgain").value)return msg("Use pelo menos 12 caracteres e confirme a senha.");
  const s=arr(rand(16)),k=await derive(p,s),envelope=await encryptSnapshot(db,k,s);
  download(envelope,"tatame-"+date()+".json");admin();msg("Backup protegido baixado.");
 })}
-function mergePage(){view('merge',button('Voltar aos dados','admin()')+'<section><h1>Importar dados antigos</h1><p>Adicione registros do backup protegido de outro aparelho. Dados que já existem serão preservados e diferenças serão apontadas para conferência.</p><label>Senha original do backup<input type="password" id="backupPW" autocomplete="off"></label><label>Backup protegido (.json)<input type="file" id="backupImport" accept=".json"></label>'+button('Importar backup','mergeOtherBackup(false)','go')+(protectedLocal()?button('Importar base local antiga','mergeOtherBackup(true)'):'')+'</section>');timer=setTimeout(terminal,180000)}
+function mergePage(){view('merge',button('Voltar aos dados',"admin('data')")+'<section><h1>Importar dados antigos</h1><p>Adicione registros do backup protegido de outro aparelho. Dados que já existem serão preservados e diferenças serão apontadas para conferência.</p><label>Senha original do backup<input type="password" id="backupPW" autocomplete="off"></label><label>Backup protegido (.json)<input type="file" id="backupImport" accept=".json"></label>'+button('Importar backup','mergeOtherBackup(false)','go')+(protectedLocal()?button('Importar base local antiga','mergeOtherBackup(true)'):'')+'</section>');timer=setTimeout(terminal,180000)}
 function mergeIncoming(current,incoming){
  const people=current.people.map(p=>Object.assign({},p)),map=new Map(),review=[],added=[];
  for(const old of incoming.people){

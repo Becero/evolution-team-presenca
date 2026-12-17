@@ -10,11 +10,15 @@ export function sameOrigin(request){
  return request.headers.get("X-Tatame-Legacy")==="1"&&(!origin||origin===new URL(request.url).origin);
 }
 function token(request){return (request.headers.get("Cookie")||"").match(/(?:^|;\s*)et_legacy=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1]||null}
-function scopedHash(value){return digest("tatame-legacy-session-v1|"+value)}
-function cookie(value,age=28800){return COOKIE+"="+value+"; Path=/api/legacy; HttpOnly; Secure; SameSite=Strict; Max-Age="+age}
+export function terminalTokenHash(value){return digest("tatame-legacy-session-v1|"+value)}
+export function terminalCookie(value,age=28800){return COOKIE+"="+value+"; Path=/api/legacy; HttpOnly; Secure; SameSite=Strict; Max-Age="+age}
 export async function terminalSession(request,env){
  const t=token(request);if(!t)return null;
- return env.DB.prepare("SELECT s.teacher_id FROM sessions s JOIN teachers t ON t.id=s.teacher_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND t.active=1").bind(await scopedHash(t)).first();
+ const hash=await terminalTokenHash(t);
+ const scoped=await env.DB.prepare("SELECT s.teacher_id FROM terminal_code_sessions s JOIN terminal_codes c ON c.teacher_id=s.teacher_id AND c.version=s.code_version JOIN teachers t ON t.id=s.teacher_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND t.active=1").bind(hash).first();
+ if(scoped)return scoped;
+ // Existing sessions from previous versions remain valid only until their original expiry.
+ return env.DB.prepare("SELECT s.teacher_id FROM sessions s JOIN teachers t ON t.id=s.teacher_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND t.active=1").bind(hash).first();
 }
 async function wrapKey(env){
  if(typeof env.TATAME_VAULT_KEY!=="string"||env.TATAME_VAULT_KEY.length<43)throw Error("Missing vault key");
@@ -78,15 +82,15 @@ export async function login({request,env}){
  if(!prepared)return bad("Professor: ative o terminal antigo no painel, em Importação e exportação.",409);
  const t=b64(random(32));
  // Domain separation: even a copied legacy token is not accepted by the admin API.
- await env.DB.prepare("INSERT INTO sessions(token_hash,teacher_id,expires_at) VALUES(?,?,unixepoch()+28800)").bind(await scopedHash(t),row.id).run();
+ await env.DB.prepare("INSERT INTO sessions(token_hash,teacher_id,expires_at) VALUES(?,?,unixepoch()+28800)").bind(await terminalTokenHash(t),row.id).run();
  await recordAudit(env,user,"terminal_antigo_ativado");
- return response({ok:true},200,{"Set-Cookie":cookie(t)});
+ return response({ok:true},200,{"Set-Cookie":terminalCookie(t)});
 }
 export async function me({request,env}){return response({authenticated:!!await terminalSession(request,env)})}
 export async function logout({request,env}){
  if(!sameOrigin(request))return bad("Origem não autorizada.",403);
- const t=token(request);if(t)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await scopedHash(t)).run();
- return response({ok:true},200,{"Set-Cookie":cookie("",0)});
+ const t=token(request);if(t){const hash=await terminalTokenHash(t);await env.DB.batch([env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(hash),env.DB.prepare("DELETE FROM terminal_code_sessions WHERE token_hash=?").bind(hash)]);}
+ return response({ok:true},200,{"Set-Cookie":terminalCookie("",0)});
 }
 export function clock(now=new Date()){
  const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now);

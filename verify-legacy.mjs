@@ -9,7 +9,7 @@ const mf=new Miniflare({modules:true,scriptPath:new URL('./cloudflare/worker.mjs
 const enc=new TextEncoder();
 try{
  const DB=await mf.getD1Database('DB');
- for(const f of ['0001_auth.sql','0002_central.sql','0003_legacy_terminal.sql','0004_enrollment.sql','0005_audit.sql'])await DB.batch((await readFile('migrations/'+f,'utf8')).split(';').map(s=>s.trim()).filter(Boolean).map(s=>DB.prepare(s)));
+ for(const f of ['0001_auth.sql','0002_central.sql','0003_legacy_terminal.sql','0004_enrollment.sql','0005_audit.sql','0006_terminal_codes.sql'])await DB.batch((await readFile('migrations/'+f,'utf8')).split(';').map(s=>s.trim()).filter(Boolean).map(s=>DB.prepare(s)));
  const input={username:'testadmin',password:'T3st!123'};
  await DB.prepare(await initialAdminSQL(input.username,'Test Admin',input.password)).run();
  const call=(path,method='GET',body,headers={})=>mf.dispatchFetch('https://example.test'+path,{method,headers:{'Content-Type':'application/json','X-Tatame-Legacy':'1',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});

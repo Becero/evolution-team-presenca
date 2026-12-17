@@ -41,4 +41,8 @@ assert(html.includes('/legacy-face.js'),'facial engine remains available for enr
 const admin=fs.readFileSync('legacy-admin.js','utf8');
 assert(admin.includes('enrollPhoto')&&admin.includes('tatameFace.recognize'),'enrollment remains available');
 c.tatameLegacy.show('adminPanel');c.tatameLegacy.show('terminal');assert.equal(stops,1,'release facial resources after administration');
+c.tatameLegacy.show('auth');c.document.getElementById('password').value='Synthetic-Test-Code';nodes.loginForm.onsubmit({preventDefault(){}});
+assert.equal(requests.at(-1).path,'/api/terminal/activate');
+assert.deepEqual(JSON.parse(requests.at(-1).body),{password:'Synthetic-Test-Code',device:'legacy'});
+assert.equal(nodes.user,undefined,'terminal login no longer asks for username');
 console.log('PASS immediate touch, repeated taps, ghost click protection, scroll, keyboard, visible CPF, no digit requests, privacy reset, CPF-only terminal, facial enrollment preserved');

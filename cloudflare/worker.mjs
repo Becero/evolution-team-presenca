@@ -10,7 +10,12 @@ import * as legacy from "../functions/api/legacy.js";
 import * as legacyAdmin from "../functions/api/legacy-admin.js";
 import * as enrollment from "../functions/api/enrollment.js";
 import * as audit from "../functions/api/audit.js";
+import * as terminalCode from "../functions/api/terminal-code.js";
 const routes={
+ "/api/terminal/activate":{POST:terminalCode.activate},
+ "/api/terminal/admin/list":{POST:terminalCode.list},
+ "/api/terminal/admin/configure":{POST:terminalCode.configure},
+ "/api/terminal/admin/revoke":{POST:terminalCode.revoke},
  "/api/audit/list":{POST:audit.list},
  "/api/audit/event":{POST:audit.event},
  "/api/legacy/admin/audit":{POST:legacyAdmin.auditEvent},

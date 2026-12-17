@@ -196,6 +196,7 @@ let cloudVaultKey=null;
 function clearCloudSession(forget=true){
  if(forget)forgetNavigation();offlineOnly=false;resetAdminFilters();clearSyncTimer();cloudReady=false;db=null;key=null;salt=null;raw=null;cloudVaultKey=null;cloudLoginState=null;
 }
+function openPasswordTerminal(){location.href="/terminal.html";}
 let cloudDestination="home",cloudRestoreState=null;
 async function cloudLogin(open=false,destination="home",restoreState=null){
  cloudDestination=destination;cloudRestoreState=restoreState;
@@ -205,11 +206,12 @@ async function cloudLogin(open=false,destination="home",restoreState=null){
  try{
   const auth=await authJSON("/api/auth/me");
   if(mode!=="login")return;
+  if(destination==="terminal"&&!auth.authenticated){openPasswordTerminal();return;}
   if(!auth.authenticated||!open){
    clearCloudSession();
    let html='<section id="welcome"><div class="scene"><small>EVOLUTION TEAM</small><h1>Presença<br>no tatame</h1></div><div class="form">';
    if(destination==="home"){
-    html+='<small>CONTROLE DE PRESENÇA</small><h1>Registre sua presença</h1><p>Reconhecimento facial ou CPF.</p>'+button("Abrir reconhecimento facial / CPF","cloudLogin(true,\'terminal\')","go")+button("Painel do professor","cloudLogin(false,\'admin\')")+ '<p class="mini">Na primeira utilização, o professor autoriza o terminal com seu usuário e senha.</p>'+button("Testar sem cadastro","demo()");
+    html+='<small>CONTROLE DE PRESENÇA</small><h1>Registre sua presença</h1><p>Reconhecimento facial ou CPF.</p>'+button("Abrir reconhecimento facial / CPF","openPasswordTerminal()","go")+button("Painel do professor","cloudLogin(false,\'admin\')")+ '<p class="mini">Para ativar a presença online, use a senha exclusiva do terminal.</p>'+button("Abrir terminal offline","openOfflineFromError()")+button("Testar sem cadastro","demo()");
    }else{
     const terminalAccess=destination==="terminal";
     html+='<small>'+(terminalAccess?'TERMINAL DE PRESENÇA':'ACESSO DO PROFESSOR')+'</small><h1>'+(terminalAccess?'Ativar terminal':'Entrar no painel')+'</h1>';

@@ -31,7 +31,7 @@
   var xhr=new XMLHttpRequest(),ended=false;
   function complete(err,result,status){if(ended)return;ended=true;done(err,result,status);}
   try{
-   xhr.open(method,'/api/legacy/'+path,true);xhr.timeout=15000;
+   xhr.open(method,path==='activate'?'/api/terminal/activate':'/api/legacy/'+path,true);xhr.timeout=15000;
    xhr.setRequestHeader('X-Tatame-Legacy','1');
    if(method==='POST')xhr.setRequestHeader('Content-Type','application/json');
    xhr.onreadystatechange=function(){
@@ -67,11 +67,11 @@
  el('retry').onclick=start;
  el('loginForm').onsubmit=function(e){
   if(e)e.preventDefault();if(busy)return false;
-  var user=el('user').value,password=el('password').value;el('password').value='';
-  if(!user||!password){notice('Informe usuário e senha.');return false;}
+  var password=el('password').value;el('password').value='';
+  if(!password){notice('Informe a senha do terminal.');return false;}
   lock(true);notice('Ativando terminal...');
-  request('login','POST',{username:user,password:password},function(err){
-   lock(false);if(err){notice(err);return;}el('user').value='';reset();notice('');show('terminal');
+  request('activate','POST',{password:password,device:'legacy'},function(err){
+   lock(false);if(err){notice(err);return;}reset();notice('');show('terminal');
   });return false;
  };
  el('pad').onclick=function(e){

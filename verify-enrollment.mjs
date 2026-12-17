@@ -7,7 +7,7 @@ const mf=new Miniflare({modules:true,scriptPath:new URL('./cloudflare/worker.mjs
 const enc=new TextEncoder(),dec=new TextDecoder();
 try{
  const db=await mf.getD1Database('DB');
- for(const f of ['0001_auth.sql','0002_central.sql','0003_legacy_terminal.sql','0004_enrollment.sql','0005_audit.sql'])await db.batch((await readFile('migrations/'+f,'utf8')).split(';').map(s=>s.trim()).filter(Boolean).map(s=>db.prepare(s)));
+ for(const f of ['0001_auth.sql','0002_central.sql','0003_legacy_terminal.sql','0004_enrollment.sql','0005_audit.sql','0006_terminal_codes.sql'])await db.batch((await readFile('migrations/'+f,'utf8')).split(';').map(s=>s.trim()).filter(Boolean).map(s=>db.prepare(s)));
  const input={username:'testadmin',password:'T3st!123'};
  await db.prepare(await initialAdminSQL(input.username,'Test Admin',input.password)).run();
  const call=(path,method='POST',data,headers={})=>mf.dispatchFetch('https://example.test'+path,{method,headers:{Origin:'https://example.test','Content-Type':'application/json','X-Tatame-Legacy':'1','X-Tatame-Enrollment':'1',...headers},...(data===undefined?{}:{body:JSON.stringify(data)})});
@@ -67,6 +67,34 @@ try{
  assert(audit.rows.some(x=>x.action==='relatorio_exportado'&&x.actor==='admin'&&x.detail==='2026-05'));
  assert.equal(audit.rows.filter(x=>x.action==='cadastro_por_convite'&&x.subject==='a').length,1);
  assert(!JSON.stringify(audit.rows).includes('52998224725'));assert(!JSON.stringify(audit.rows).includes(token));assert(!JSON.stringify(audit.rows).includes('SafeT3st-87'));assert(audit.rows.every(x=>Number.isInteger(x.occurred_at)));
+ const newOwner=users.teachers.find(r=>r.username==='admin');
+ const configure=(password,headers=otherAuth)=>call('/api/terminal/admin/configure','POST',{teacherId:newOwner.id,password},headers);
+ assert.equal((await configure('code')).status,400);
+ assert.equal((await configure('SafeT3st-87')).status,400);
+ assert.equal((await configure('Terminal-77A',{'X-Tatame-Audit':'1'})).status,401);
+ assert.equal((await configure('Terminal-77A')).status,200);
+ const codeRows=await db.prepare("SELECT * FROM terminal_codes").all();assert(!JSON.stringify(codeRows).includes('Terminal-77A'));
+ assert.equal((await call('/api/terminal/activate','POST',{password:'wrongpass',device:'modern'})).status,401);
+ const kiosk=await call('/api/terminal/activate','POST',{password:'Terminal-77A',device:'modern'});assert.equal(kiosk.status,200);
+ const kioskCookie=kiosk.headers.get('Set-Cookie').match(/et_legacy=[A-Za-z0-9_-]+/)[0];
+ const kioskHeaders={Cookie:kioskCookie};
+ assert.equal((await call('/api/base','GET',undefined,kioskHeaders)).status,401);
+ assert.equal((await call('/api/legacy/admin/read','GET',undefined,kioskHeaders)).status,401);
+ assert.equal((await call('/api/auth/me','GET',undefined,kioskHeaders)).status,200);
+ assert.equal((await (await call('/api/auth/me','GET',undefined,kioskHeaders)).json()).authenticated,false);
+ assert.deepEqual(await (await call('/api/legacy/me','GET',undefined,kioskHeaders)).json(),{authenticated:true});
+ assert.equal((await call('/api/legacy/mark','POST',{cpf:'52998224725'},kioskHeaders)).status,200);
+ assert.equal((await configure('New-Terminal-88')).status,200);
+ assert.equal((await (await call('/api/legacy/me','GET',undefined,kioskHeaders)).json()).authenticated,false);
+ assert.equal((await call('/api/terminal/activate','POST',{password:'Terminal-77A'})).status,401);
+ const newKiosk=await call('/api/terminal/activate','POST',{password:'New-Terminal-88',device:'legacy'});assert.equal(newKiosk.status,200);
+ const newCookie=newKiosk.headers.get('Set-Cookie').match(/et_legacy=[A-Za-z0-9_-]+/)[0];
+ assert.equal((await call('/api/terminal/admin/revoke','POST',{teacherId:newOwner.id},otherAuth)).status,200);
+ assert.equal((await (await call('/api/legacy/me','GET',undefined,{Cookie:newCookie})).json()).authenticated,false);
+ const kioskAudit=await (await call('/api/audit/list','POST',{},otherAuth)).json();
+ assert(kioskAudit.rows.some(x=>x.action==='terminal_moderno_ativado'&&x.actor==='admin'&&x.detail==='Senha do terminal'));
+ assert(!JSON.stringify(kioskAudit).includes('Terminal-77A'));
+ console.log('PASS terminal password: dedicated credential, admin isolation, CPF check-in, rotation, revocation, audit attribution, no plaintext');
  console.log('PASS audit: separate administrator, secure minimum password, real actor and server date, invitation audit atomic, report event, access restrictions, no sensitive payload');
  console.log('PASS invitations: admin authentication, origin, token hashing, private name only, reissue, one-time concurrent update, CPF/face collision, consent, preserved records, photo-only, revocation, expiry');
 }finally{await mf.dispose();}

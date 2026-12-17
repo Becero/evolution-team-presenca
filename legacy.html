@@ -22,8 +22,8 @@ button.primary[data-pressed="1"]{background:#226b58;color:white}
 <div id="notice" class="hide" role="status" aria-live="polite"></div>
 <section id="loading"><h1>Verificando acesso...</h1><p>Conecte o iPad à internet.</p><button id="retry" class="hide">Tentar novamente</button><p>Se continuar nesta tela, confirme que o JavaScript está ativado no Safari.</p></section>
 <section id="auth" class="hide">
-<small>ACESSO DO PROFESSOR</small><h1>Ativar terminal</h1><p>Entre para liberar o registro de presença por CPF.</p>
-<form id="loginForm" autocomplete="off"><label>Usuário<input id="user" type="text" autocapitalize="none" autocorrect="off" autocomplete="off"></label><label>Senha<input id="password" type="password" autocomplete="off"></label><button id="loginBtn" class="primary" type="submit">Ativar terminal</button></form><button id="adminFromLogin">Painel do professor</button>
+<small>ACESSO DO PROFESSOR</small><h1>Ativar terminal</h1><p>Informe a senha exclusiva do terminal para liberar o registro por CPF. A ativação encerra o acesso administrativo neste navegador.</p>
+<form id="loginForm" autocomplete="off"><label>Senha do terminal<input id="password" type="password" autocomplete="off"></label><button id="loginBtn" class="primary" type="submit">Ativar terminal</button></form><button id="adminFromLogin">Painel do professor</button>
 </section>
 <section id="terminal" class="hide">
 <small>CHECK-IN · JIU-JÍTSU</small><h1>Marque sua presença</h1><p>Digite os 11 números do seu CPF.</p>
@@ -36,5 +36,5 @@ button.primary[data-pressed="1"]{background:#226b58;color:white}
 <section id="adminPanel" class="hide"><small>EVOLUTION TEAM</small><h1>Área do professor</h1><nav class="admin-nav" id="adminNav"><button data-tab="overview">Visão geral</button><button data-tab="students">Alunos</button><button data-tab="attendance">Presenças</button><button data-tab="reports">Relatórios</button><button data-tab="data">Importação e exportação</button></nav><div class="admin-actions"><button id="adminRefresh">Atualizar base</button><button id="adminExit">Sair · terminal</button></div><div id="adminContent"></div></section>
 <p class="foot">Versão para iPad antigo · <a href="/">Sistema completo</a></p>
 </main>
-<script src="/legacy-touch.js?v=1"></script><script src="/legacy-face.js?v=6"></script><script src="/legacy.js?v=6"></script><script src="/legacy-admin.js?v=4"></script>
+<script src="/legacy-touch.js?v=1"></script><script src="/legacy-face.js?v=6"></script><script src="/legacy.js?v=7"></script><script src="/legacy-admin.js?v=4"></script>
 </body></html>

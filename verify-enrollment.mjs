@@ -127,6 +127,32 @@ try{
  pending=(await (await g('admin/list',{},auth)).json()).pending;assert.equal(pending.length,1);
  assert.equal((await g('admin/review',{id:pending[0].id,action:'approve'},auth)).status,200);
  assert.equal((await db.prepare("SELECT COUNT(*) AS total FROM group_enrollment_submissions WHERE payload IS NOT NULL").first()).total,0);
+ // Names and filters resolve across the entire history without rewriting old log rows.
+ const auditList=async filters=>{const r=await call('/api/audit/list','POST',filters,otherAuth);assert.equal(r.status,200);return r.json();};
+ const historical=(await db.prepare("SELECT id FROM group_enrollment_submissions WHERE status='rejected'").first()).id;
+ const auditInsert=(actor,action,subject,date)=>db.prepare("INSERT INTO audit_log(actor,action,subject,occurred_at) VALUES(?,?,?,?)").bind(actor,action,subject,Math.floor(Date.parse(date)/1000));
+ await db.batch([
+  auditInsert('admin','cadastro_rejeitado',historical,'2026-05-02T02:59:59Z'),
+  auditInsert('admin','cadastro_rejeitado',historical,'2026-05-02T03:00:00Z'),
+  auditInsert('admin','cadastro_editado','','2026-05-01T15:00:00Z'),
+  auditInsert('admin','cadastro_excluido','removed-student','2026-05-01T15:00:00Z'),
+  ...Array.from({length:105},()=>auditInsert('admin','login_professor','','2026-05-03T15:00:00Z'))
+ ]);
+ const recent=await auditList({});assert.equal(recent.rows.length,100);assert(recent.next);
+ const later=await auditList({before:recent.next});assert(later.rows.every(r=>r.id<recent.next));
+ const approvals=await auditList({action:'cadastro_aprovado',student:'a'});assert.equal(approvals.rows.length,1);assert.equal(approvals.rows[0].studentName,'Aluno A');
+ assert(approvals.namesAvailable);assert(approvals.filters.students.some(x=>x.name==='Aluno C'));assert(approvals.filters.actors.includes('admin'));
+ const historic=await auditList({actor:'admin',action:'cadastro_rejeitado',student:'c',from:'2026-05-01',to:'2026-05-01'});
+ assert.equal(historic.rows.length,1);assert.equal(historic.rows[0].studentName,'Aluno C');assert.equal(historic.rows[0].subject,historical);
+ const missing=await auditList({actor:'admin',from:'2026-05-01',to:'2026-05-01'});
+ assert(missing.rows.some(x=>x.studentName==='Aluno não identificado'));assert(missing.rows.some(x=>x.studentName==='Aluno não localizado'));
+ assert.equal((await call('/api/audit/list','POST',{from:'2026-02-30'},otherAuth)).status,400);
+ const prev=await (await call('/api/base','GET',undefined,auth)).json(),changed=await baseNow();changed.people.find(p=>p.id==='a').name='Aluno A atualizado';
+ const newIv=crypto.getRandomValues(new Uint8Array(12));
+ const changedEnvelope={salt:Array.from(salt),iv:Array.from(newIv),data:Buffer.from(await crypto.subtle.encrypt({name:'AES-GCM',iv:newIv},key,enc.encode(JSON.stringify(changed)))).toString('base64')};
+ assert.equal((await call('/api/base','PUT',changedEnvelope,{...auth,'X-Tatame-Request':'central-v1','X-Tatame-Revision':prev.revision,'X-Tatame-Action':'cadastro_editado','X-Tatame-Subject':'a'})).status,200);
+ const updated=await auditList({student:'a',action:'cadastro_editado'});assert.equal(updated.rows.length,1);assert.equal(updated.rows[0].studentName,'Aluno A atualizado');
+ console.log('PASS audit filters: full history, cursor, names, historical IDs, missing students, Brasilia date bounds, modern edits');
  console.log('PASS shared group link: minimum name list, encrypted pending data, one pending per student, review required, concurrent approval, rejection and resubmission, rotation and revocation, erased reviewed payload');
  console.log('PASS terminal password: dedicated credential, admin isolation, CPF check-in, rotation, revocation, audit attribution, no plaintext');
  console.log('PASS audit: separate administrator, secure minimum password, real actor and server date, invitation audit atomic, report event, access restrictions, no sensitive payload');

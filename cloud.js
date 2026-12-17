@@ -9,9 +9,9 @@ async function timedFetch(path,options){
  catch(e){const err=Error('Sem conexão com o serviço. Verifique a internet.');err.network=true;throw err}
  finally{clearTimeout(timer)}
 }
-async function apiBase(method,envelope,revision,action){
+async function apiBase(method,envelope,revision,action,subject){
  const options={method,credentials:'same-origin',cache:'no-store',headers:{'X-Tatame-Request':'central-v1'}};
- if(method==='PUT'){options.headers['Content-Type']='application/json';options.headers['X-Tatame-Revision']=revision||'new';if(action)options.headers['X-Tatame-Action']=action;options.body=envelope}
+ if(method==='PUT'){options.headers['Content-Type']='application/json';options.headers['X-Tatame-Revision']=revision||'new';if(action)options.headers['X-Tatame-Action']=action;if(typeof subject==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(subject))options.headers['X-Tatame-Subject']=subject;options.body=envelope}
  let r;
  r=await timedFetch('/api/base',options);
  let result;try{result=await r.json()}catch(e){const err=Error('Não foi possível acessar a base central.');err.status=r.status;throw err}
@@ -147,10 +147,10 @@ function mergeChanges(base,next,remote){
  return {people,logs:normalizeAttendance(logs)}
 }
 function auditBaseAction(previous,next){
- const before=new Map(previous.people.map(p=>[p.id,p])),after=new Map(next.people.map(p=>[p.id,p]));
- let created=0,removed=0,edited=0;for(const [id,p] of after){const old=before.get(id);if(!old)created++;else if(old!==p&&JSON.stringify(old)!==JSON.stringify(p))edited++;}for(const id of before.keys())if(!after.has(id))removed++;
- if(created+removed+edited>1)return "cadastros_atualizados";
- if(created)return "cadastro_criado";if(removed)return "cadastro_excluido";if(edited)return "cadastro_editado";return "presencas_atualizadas";
+ const before=new Map(previous.people.map(p=>[p.id,p])),after=new Map(next.people.map(p=>[p.id,p])),changes=[];
+ for(const [id,p] of after){const old=before.get(id);if(!old)changes.push({action:"cadastro_criado",subject:id});else if(old!==p&&JSON.stringify(old)!==JSON.stringify(p))changes.push({action:"cadastro_editado",subject:id});}
+ for(const id of before.keys())if(!after.has(id))changes.push({action:"cadastro_excluido",subject:id});
+ return changes.length>1?{action:"cadastros_atualizados"}:changes[0]||{action:"presencas_atualizadas"};
 }
 async function auditClient(action,detail=""){
  if(demoMode||!cloudReady)return;
@@ -164,7 +164,7 @@ async function saveCentral(next){
  for(let attempt=0;attempt<4;attempt++){
   const envelope=await encryptSnapshot(target,key,salt);
   try{
-   const result=await apiBase('PUT',envelope,revision,action);
+   const result=await apiBase('PUT',envelope,revision,action.action,action.subject);
    adoptCloud(envelope,result.revision,target);return
   }catch(e){
    if(e.status!==409){cloudStatus('Falha na sincronização · registro não confirmado');throw e}

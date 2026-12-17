@@ -60,6 +60,7 @@ export async function onRequest({request,env}){
  if(request.method==="GET")return readSnapshot(env);
  if(request.method!=="PUT")return bad("Método não permitido.",405);
  if(!originOK(request)||request.headers.get("X-Tatame-Request")!=="central-v1")return bad("Origem da solicitação não autorizada.",403);
- const action=request.headers.get("X-Tatame-Action");
- return writeSnapshot(env,await boundedText(request),request.headers.get("X-Tatame-Revision"),null,[auditEntry(auth.user.username,baseActions.has(action)?action:"base_atualizada")]);
+ const action=request.headers.get("X-Tatame-Action"),rawSubject=request.headers.get("X-Tatame-Subject")||"";
+ const subject=["cadastro_criado","cadastro_editado","cadastro_excluido"].includes(action)&&/^[A-Za-z0-9_-]{1,128}$/.test(rawSubject)?rawSubject:"";
+ return writeSnapshot(env,await boundedText(request),request.headers.get("X-Tatame-Revision"),null,[auditEntry(auth.user.username,baseActions.has(action)?action:"base_atualizada",subject)]);
 }

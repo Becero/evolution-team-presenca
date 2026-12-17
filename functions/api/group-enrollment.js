@@ -2,7 +2,7 @@ import {bad,body,response,requireTeacher,originOK,throttle,digest,b64,random} fr
 import {decrypt,encrypt,validDescriptor,faceDistance} from "./legacy.js";
 import {currentBase,fingerprint,digits,validCPF,validPhoto} from "./enrollment.js";
 import {writeSnapshot} from "./base.js";
-import {auditEntry,auditStatement,recordAudit} from "../_lib/audit.js";
+import {auditEntry,auditStatement} from "../_lib/audit.js";
 const enc=new TextEncoder(),TTL=7*86400;
 const tokenHash=t=>digest("tatame-enrollment-group-v1|"+t);
 function secret(env){if(typeof env.TATAME_VAULT_KEY!=="string"||env.TATAME_VAULT_KEY.length<43)throw Error("Missing vault key");return env.TATAME_VAULT_KEY;}
@@ -79,9 +79,12 @@ export async function review({request,env}){
  const auth=await admin(request,env);if(auth.error)return auth.error;
  const input=await body(request);if(typeof input?.id!=="string"||input.id.length>128||!["approve","reject"].includes(input.action))return bad("Revisão inválida.");
  if(input.action==="reject"){
-  const res=await env.DB.prepare("UPDATE group_enrollment_submissions SET status='rejected',payload=NULL WHERE id=? AND status='pending'").bind(input.id).run();
-  if(res.meta.changes!==1)return bad("Envio já revisado.",409);
-  await recordAudit(env,auth.user.username,"cadastro_rejeitado",input.id);return response({ok:true});
+  const res=await env.DB.batch([
+   env.DB.prepare("INSERT INTO audit_log(actor,action,subject) SELECT ?,'cadastro_rejeitado',student_id FROM group_enrollment_submissions WHERE id=? AND status='pending'").bind(auth.user.username,input.id),
+   env.DB.prepare("UPDATE group_enrollment_submissions SET status='rejected',payload=NULL WHERE id=? AND status='pending'").bind(input.id)
+  ]);
+  if(res[1].meta.changes!==1)return bad("Envio já revisado.",409);
+  return response({ok:true});
  }
  for(let attempt=0;attempt<4;attempt++){
   const row=await env.DB.prepare("SELECT * FROM group_enrollment_submissions WHERE id=? AND status='pending'").bind(input.id).first();

@@ -6,18 +6,46 @@
   const r=await fetch(path,{method,credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Tatame-Audit':'1'},...(method==='POST'?{body:JSON.stringify(payload)}:{})});
   const data=await r.json();if(!r.ok)throw Error(data.error||'Falha ao consultar dados.');return data;
  }
- let entries=[],next=null,busy=false;
+ let entries=[],next=null,busy=false,loadingAudit=false,activeFilters={},namesAvailable=true;
+ const dateFormat=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
  function render(){
-  el('entries').textContent='';const query=el('filter').value.trim().toLowerCase();
-  for(const item of entries.filter(r=>[r.actor,labels[r.action]||r.action,r.detail,r.subject].join(' ').toLowerCase().includes(query))){
-   const row=document.createElement('div');row.className='row';const content=document.createElement('div'),who=document.createElement('strong'),text=document.createElement('span'),date=document.createElement('small');
-   who.textContent=item.actor; text.textContent=(labels[item.action]||item.action)+(item.detail?' · '+item.detail:'')+(item.subject?' · '+item.subject:'');
-   date.textContent=new Date(item.occurred_at*1000).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});content.append(who,text);row.append(content,date);el('entries').append(row);
+  const tbody=el('entries');tbody.textContent='';
+  for(const item of entries){
+   const row=document.createElement('tr');
+   const details=[item.target,item.detail].filter(Boolean).join(' · ');
+   const values=[item.actor,labels[item.action]||item.action,item.studentName||'—',details||'—',dateFormat.format(new Date(item.occurred_at*1000))];
+   for(const [i,label] of ['Usuário','Ação','Aluno','Detalhes','Data e hora'].entries()){
+    const td=document.createElement('td');td.dataset.label=label;td.textContent=values[i]||'—';row.append(td);
+   }
+   tbody.append(row);
   }
-  if(!el('entries').children.length){const p=document.createElement('p');p.textContent='Nenhum registro encontrado.';el('entries').append(p);}
+  if(!entries.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=5;cell.className='audit-empty';cell.textContent='Nenhum registro encontrado.';row.append(cell);tbody.append(row);}
+  const n=entries.length;el('auditNotice').textContent=(n?n+' registro'+(n===1?'':'s')+' exibido'+(n===1?'':'s')+(next?' · há registros anteriores':''):'')+(!namesAvailable?' · Os nomes dos alunos não estão disponíveis no momento.':'');
   el('more').hidden=!next;
  }
- async function load(reset=true){const r=await api('/api/audit/list','POST',{before:reset?0:next});entries=reset?r.rows:entries.concat(r.rows);next=r.next;render();}
+ function collectFilters(){return {actor:el('filterActor').value,student:el('filterStudent').value,action:el('filterAction').value,from:el('filterFrom').value,to:el('filterTo').value};}
+ function filterOptions(id,options,all){
+  const select=el(id),selected=select.value;select.textContent='';
+  const first=document.createElement('option');first.value='';first.textContent=all;select.append(first);
+  for(const [value,label] of options){const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o);}
+  if(selected&&options.some(([value])=>value===selected))select.value=selected;
+ }
+ async function load(reset=true){
+  if(loadingAudit)return;
+  const filters=reset?collectFilters():activeFilters;
+  if(filters.from&&filters.to&&filters.from>filters.to)throw Error('A data inicial deve ser anterior ou igual à data final.');
+  loadingAudit=true;for(const id of ['applyFilter','clearFilter','refresh','more'])el(id).disabled=true;
+  el('auditNotice').textContent='Consultando histórico…';
+  try{
+   const r=await api('/api/audit/list','POST',{...filters,before:reset?0:next});
+   if(reset)activeFilters=filters;
+   entries=reset?r.rows:entries.concat(r.rows);next=r.next;namesAvailable=r.namesAvailable;
+   filterOptions('filterActor',r.filters.actors.map(a=>[a,a]),'Todos');
+   filterOptions('filterStudent',r.filters.students.map(p=>[p.id,p.name]),'Todos');
+   filterOptions('filterAction',r.filters.actions.map(a=>[a,labels[a]||a]).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR')),'Todas');
+   render();
+  }finally{loadingAudit=false;for(const id of ['applyFilter','clearFilter','refresh','more'])el(id).disabled=false;}
+ }
  async function users(){const r=await api('/api/auth/teachers','GET'),codes=await api('/api/terminal/admin/list');el('users').textContent='';
   for(const u of r.teachers){
    const row=document.createElement('div');row.className='row';const info=document.createElement('div'),name=document.createElement('strong'),tag=document.createElement('span'),actions=document.createElement('div');actions.className='actions';
@@ -42,6 +70,9 @@
    el('password').value='';await users();await load();status('Administrador criado. Entre com o novo usuário e a senha escolhida.',true);
   }catch(e){status(e.message);}finally{busy=false;button.disabled=false;}
  };
- el('filter').oninput=render;el('refresh').onclick=()=>load().catch(e=>status(e.message));el('more').onclick=()=>load(false).catch(e=>status(e.message));
+ const failed=e=>{el('auditNotice').textContent=e.message;};
+ el('auditFilters').onsubmit=e=>{e.preventDefault();load().catch(failed);};
+ el('clearFilter').onclick=()=>{el('auditFilters').reset();load().catch(failed);};
+ el('refresh').onclick=()=>load().catch(failed);el('more').onclick=()=>load(false).catch(failed);
  (async()=>{try{await users();await load();el('newUser').hidden=false;el('auditPanel').hidden=false;}catch(e){status(e.message+' Entre no painel com uma conta de administrador.');}})();
 }());

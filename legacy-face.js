@@ -55,7 +55,7 @@
    // An onload event may fire even if evaluation of the library failed.
    // Track that error instead of calling setBackend on an undefined export.
    var script=document.createElement('script'),loadError='',timeout,done=false;
-   function onError(e){if(e&&e.filename&&String(e.filename).indexOf('face-api.min.js')>=0)loadError=String(e.message||'Falha ao executar biblioteca');}
+   function onError(e){if(e&&e.filename&&String(e.filename).indexOf('face-api-legacy.min.js')>=0)loadError=String(e.message||'Falha ao executar biblioteca');}
    function finish(err){
     if(done)return;done=true;clearTimeout(timeout);
     if(w.removeEventListener)w.removeEventListener('error',onError);
@@ -63,7 +63,7 @@
     else resolve(w.faceapi);
    }
    if(w.addEventListener)w.addEventListener('error',onError);
-   script.src='/model/face-api.min.js?v=2';
+   script.src='/model/face-api-legacy.min.js?v=3';
    script.onload=function(){
     if(!w.faceapi||!w.faceapi.tf||!w.faceapi.nets||typeof w.faceapi.tf.setBackend!=='function'){
      finish(new Error('Biblioteca facial incompatível (F02). '+(loadError?loadError.slice(0,140)+' · ':'')+'Use o CPF.'));

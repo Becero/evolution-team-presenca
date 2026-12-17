@@ -92,7 +92,7 @@ async function prepareOfflineShell(){
  }catch(e){return false}
 }
 function prepareOfflineTerminal(){return run(async()=>{
- if(!cloudReady||demoMode||!panelModes.includes(mode))return msg('Entre no painel do professor pela internet para preparar este aparelho.');
+ if(!cloudReady||!panelModes.includes(mode))return msg('Entre no painel do professor pela internet para preparar este aparelho.');
  if(!confirm('Autorizar este aparelho a registrar presenças sem internet por até 7 dias? Uma cópia criptografada de identificação e facial ficará neste dispositivo. Use apenas um aparelho autorizado.'))return;
  msg('Preparando reconhecimento e armazenamento offline. Aguarde…');
  const auth=await authJSON('/api/auth/me');if(!auth.authenticated)throw Error('Entre novamente como professor para autorizar o modo offline.');
@@ -112,7 +112,7 @@ async function reopenOfflineTerminal(state){
  try{
   const roster=await readOfflineRoster();if(!roster||!roster.reopen||roster.expiresAt<=Date.now())return false;
   await loadOfflinePending();offlineOnly=true;offlinePrepared=true;offlineReopen=true;offlineExpiresAt=roster.expiresAt;offlineMessage='';
-  cloudReady=false;cloudRevision=null;key=null;salt=null;raw=null;cloudVaultKey=null;demoMode=false;
+  cloudReady=false;cloudRevision=null;key=null;salt=null;raw=null;cloudVaultKey=null;
   db={people:roster.people,logs:normalizeAttendance(roster.logs.concat(offlinePending.map(r=>r.mark)))};
   openAuthorizedView('terminal',state&&state.destination==='terminal'?state:{destination:'terminal',camera:false});startSync();return true
  }catch(e){return false}

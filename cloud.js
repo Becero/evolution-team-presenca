@@ -41,9 +41,9 @@ async function readCentral(){
  return current
 }
 function clearSyncTimer(){clearTimeout(syncTimer);syncTimer=null}
-function startSync(){clearSyncTimer();if((!cloudReady&&!offlineOnly)||demoMode)return;syncTimer=setTimeout(syncLoop,12000)}
+function startSync(){clearSyncTimer();if((!cloudReady&&!offlineOnly))return;syncTimer=setTimeout(syncLoop,12000)}
 async function syncLoop(){
- if((!cloudReady&&!offlineOnly)||demoMode)return;
+ if((!cloudReady&&!offlineOnly))return;
  if(!busy&&!syncing&&['pin','admin'].includes(mode)&&!entry&&!document.hidden){
   syncing=true;
   try{
@@ -153,7 +153,7 @@ function auditBaseAction(previous,next){
  return changes.length>1?{action:"cadastros_atualizados"}:changes[0]||{action:"presencas_atualizadas"};
 }
 async function auditClient(action,detail=""){
- if(demoMode||!cloudReady)return;
+ if(!cloudReady)return;
  const result=await timedFetch("/api/audit/event",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","X-Tatame-Audit":"1"},body:JSON.stringify({action,detail})});
  if(!result.ok)throw Error("Não foi possível registrar a auditoria. Confira a conexão.");
 }
@@ -197,11 +197,26 @@ function clearCloudSession(forget=true){
  if(forget)forgetNavigation();offlineOnly=false;resetAdminFilters();clearSyncTimer();cloudReady=false;db=null;key=null;salt=null;raw=null;cloudVaultKey=null;cloudLoginState=null;
 }
 function openPasswordTerminal(){location.href="/terminal";}
+let presenceOpening=false;
+async function registerPresence(){
+ if(presenceOpening||busy||mode!=="login")return;
+ presenceOpening=true;
+ const destination=cloudDestination;
+ try{
+  let available=false;
+  if(navigator.onLine!==false)try{
+   const r=await timedFetch("/api/legacy/me",{method:"GET",credentials:"same-origin",cache:"no-store",headers:{"X-Tatame-Legacy":"1"}});
+   available=r.ok;
+  }catch(e){}
+  if(mode!=="login"||cloudDestination!==destination)return;
+  if(available){openPasswordTerminal();return;}
+  if(!await reopenOfflineTerminal(readNavigation()))msg("Sem conexão e modo offline não preparado ou vencido. Reconecte à internet.");
+ }finally{presenceOpening=false;}
+}
 let cloudDestination="home",cloudRestoreState=null;
 async function cloudLogin(open=false,destination="home",restoreState=null){
  cloudDestination=destination;cloudRestoreState=restoreState;
  clearSyncTimer();
- if(demoMode){demoMode=false;db=null;$("demoHint").textContent=""}
  entry="";view("login",'<section class="center"><h1>Verificando acesso…</h1><p>Conectando ao sistema Evolution Team.</p></section>');
  try{
   const auth=await authJSON("/api/auth/me");
@@ -211,7 +226,7 @@ async function cloudLogin(open=false,destination="home",restoreState=null){
    clearCloudSession();
    let html='<section id="welcome"><div class="scene"><small>EVOLUTION TEAM</small><h1>Presença<br>no tatame</h1></div><div class="form">';
    if(destination==="home"){
-    html+='<small>CONTROLE DE PRESENÇA</small><h1>Registre sua presença</h1><p>Reconhecimento facial ou CPF.</p>'+button("Abrir reconhecimento facial / CPF","openPasswordTerminal()","go")+button("Painel do professor","cloudLogin(false,\'admin\')")+ '<p class="mini">Para ativar a presença online, use a senha exclusiva do terminal.</p>'+button("Abrir terminal offline","openOfflineFromError()")+button("Testar sem cadastro","demo()");
+    html+='<small>CONTROLE DE PRESENÇA</small><h1>Registre sua presença</h1><p>Reconhecimento facial ou CPF.</p>'+button("Registrar presença","registerPresence()","go")+button("Painel do professor","cloudLogin(false,\'admin\')");
    }else{
     const terminalAccess=destination==="terminal";
     html+='<small>'+(terminalAccess?'TERMINAL DE PRESENÇA':'ACESSO DO PROFESSOR')+'</small><h1>'+(terminalAccess?'Ativar terminal':'Entrar no painel')+'</h1>';
@@ -245,7 +260,7 @@ async function cloudLogin(open=false,destination="home",restoreState=null){
   if(offlinePrepared)try{await cacheOfflineRoster(offlinePending.length?attachPending(db):db)}catch(e){}
   if(destination==="terminal"&&offlinePending.length)db=attachPending(db);
   openAuthorizedView(destination,restoreState);startSync();
- }catch(e){if(mode==="login"){if((destination==="terminal"||destination==="home")&&(e.network||e.status>=500)&&await reopenOfflineTerminal(restoreState))return;clearCloudSession(!restoreState);view("login",'<section class="center"><h1>Não foi possível acessar</h1><p>Verifique a conexão ou conclua a configuração inicial.</p>'+button("Tentar novamente",restoreState?"resumeNavigation()":"cloudLogin()","go")+((e.network||e.status>=500)?button("Abrir terminal offline","openOfflineFromError()"):"")+button("Testar sem cadastro","demo()")+'</section>');msg(e.message)}}
+ }catch(e){if(mode==="login"){if((destination==="terminal"||destination==="home")&&(e.network||e.status>=500)&&await reopenOfflineTerminal(restoreState))return;clearCloudSession(!restoreState);view("login",'<section class="center"><h1>Não foi possível acessar</h1><p>Verifique a conexão ou conclua a configuração inicial.</p>'+button("Tentar novamente",restoreState?"resumeNavigation()":"cloudLogin()","go")+((e.network||e.status>=500)?button("Registrar presença","registerPresence()"):"")+'</section>');msg(e.message)}}
 }
 function upgradeLegacyVault(){return run(async()=>{
  const password=$("legacyVaultPW").value;if(!password)return msg("Informe a senha antiga.");
@@ -264,7 +279,7 @@ function terminalAccessUnavailable(){
 }
 async function teacherLogout(){
  if(logoutInFlight)return;
- const fromTerminal=mode==="pin"&&!demoMode;
+ const fromTerminal=mode==="pin";
  if(fromTerminal&&navigator.onLine===false){terminalAccessUnavailable();return}
  if(busy){msg("Aguarde a operação atual terminar.");return}
  logoutInFlight=true;busy=true;

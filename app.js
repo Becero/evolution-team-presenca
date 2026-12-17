@@ -3,17 +3,15 @@ const $=id=>document.getElementById(id), slot='tatame.v1.'+location.pathname.rep
 function academyClock(){const d=new Date();try{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d),m={};p.forEach(x=>m[x.type]=x.value);if(m.year&&m.month&&m.day&&m.hour&&m.minute)return {day:m.year+'-'+m.month+'-'+m.day,time:(m.hour==='24'?'00':m.hour)+':'+m.minute}}catch(e){}return {day:d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate()),time:two(d.getHours())+':'+two(d.getMinutes())}}
 let db,key,salt,raw,entry='',mode='',timer,stream,epoch=0,loading,month=date().slice(0,7),fails=0,until=0,busy=false,continuousCamera=false,holdUntil=0,lastCheckedId=null;
 function msg(s){if(s)window.scrollTo(0,0);$('msg').textContent=s}
-function view(m,h){if(m!=='attendanceImport')attendanceImportRows=[];if(m!=='studentForm'){photoDraft='';photoLoading=false;photoRevision++}pending=[];clearTimeout(timer);stopCam();mode=m;msg('');const panel=panelModes.includes(m);$('tatameLogo').disabled=!panel||!cloudReady||demoMode;if(!panel)mobileMenuOpen=false;document.body.classList.toggle('admin-ui',panel);$('app').innerHTML=panel?adminShell(m,h):h;$('top').innerHTML=m==='pin'?button(demoMode?'Sair do teste':'Professor','login()'):panel?'Painel do professor':'';$('day').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});window.scrollTo(0,0);rememberNavigation()}
+function view(m,h){if(m!=='attendanceImport')attendanceImportRows=[];if(m!=='studentForm'){photoDraft='';photoLoading=false;photoRevision++}pending=[];clearTimeout(timer);stopCam();mode=m;msg('');const panel=panelModes.includes(m);$('tatameLogo').disabled=!panel||!cloudReady;if(!panel)mobileMenuOpen=false;document.body.classList.toggle('admin-ui',panel);$('app').innerHTML=panel?adminShell(m,h):h;$('top').innerHTML=m==='pin'?button('Professor','login()'):panel?'Painel do professor':'';$('day').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});window.scrollTo(0,0);rememberNavigation()}
 function stopCam(){continuousCamera=false;holdUntil=0;lastCheckedId=null;$('status').className='';epoch++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;releasePhotoCamera();$('v').srcObject=null;$('cam').hidden=true;if(mode==='pin')rememberNavigation()}
 async function derive(p,s){let k=await crypto.subtle.importKey('raw',bytes(p),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:new Uint8Array(s),iterations:210000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function save(next){if(demoMode){db=Object.assign({},next,{logs:normalizeAttendance(next.logs)});return}await saveCentral(next)}
+async function save(next){await saveCentral(next)}
 function packCipher(buf){const a=new Uint8Array(buf);let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode.apply(null,a.subarray(i,i+8192));return btoa(s)}
 function unpackCipher(data){return typeof data==='string'?Uint8Array.from(atob(data),c=>c.charCodeAt(0)):new Uint8Array(data)}
 
 async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){msg(e.message||'Falha ao salvar. Confira o espaço disponível.')}finally{busy=false}}
-let demoMode=false;
-function login(){if(mode==="pin"&&!demoMode)return teacherLogout();return cloudLogin()}
-function demo(){clearSyncTimer();demoMode=true;cloudReady=false;db={people:[{name:'Aluno de teste',cpf:'00000000000',id:'demo'}],logs:[]};$('demoHint').textContent='Demonstração · Use 11 zeros e toque em OK';terminal()}
+function login(){if(mode==="pin")return teacherLogout();return cloudLogin()}
 const adminPages={overview:'Visão geral',students:'Alunos',attendance:'Presenças e relatórios',reports:'Presenças e relatórios',data:'Importação e exportação',settings:'Configurações'};
 let mobileMenuOpen=false,adminPage='overview',attendanceMonth='',attendanceStart='',attendanceEnd='',attendanceMethod='',attendanceSlot='',attendanceQuery='',attendancePage=1,attendancePageSize='15',rosterQuery='',rosterPage=1;
 const panelModes=['admin','profile','studentForm','import','attendanceImport','backup','merge'];
@@ -29,7 +27,7 @@ const navigationSlot=slot+'.navigation';
 let activeStudentId=null;
 function forgetNavigation(){try{sessionStorage.removeItem(navigationSlot)}catch(e){}}
 function rememberNavigation(){
- if((!cloudReady&&!offlineOnly)||demoMode||!db)return;
+ if((!cloudReady&&!offlineOnly)||!db)return;
  let state;
  if(mode==='pin'||mode==='ok')state={destination:'terminal',camera:mode==='pin'&&continuousCamera};
  else if(cloudReady&&panelModes.includes(mode))state={destination:'admin',screen:mode,page:adminPage,studentId:activeStudentId,month,attendanceMonth,attendanceStart,attendanceEnd,attendanceMethod,attendanceSlot,attendancePage:attendanceQuery?1:attendancePage,attendancePageSize,rosterPage:rosterQuery?1:rosterPage};
@@ -79,7 +77,7 @@ function openAuthorizedView(destination,state){
  admin(page)
 }
 function toggleMobileMenu(){mobileMenuOpen=!mobileMenuOpen;const sidebar=$('panelSidebar'),toggle=$('mobileMenuToggle');if(sidebar)sidebar.classList.toggle('mobile-open',mobileMenuOpen);if(toggle)toggle.setAttribute('aria-expanded',String(mobileMenuOpen))}
-function goLogoHome(){if(!cloudReady||demoMode||!db||!panelModes.includes(mode)||busy)return;if(adminPage==="overview"&&mode==="admin")return; navigateAdmin("overview")}
+function goLogoHome(){if(!cloudReady||!db||!panelModes.includes(mode)||busy)return;if(adminPage==="overview"&&mode==="admin")return; navigateAdmin("overview")}
 function navigateAdmin(page){if(busy)return;if(mode==='studentForm'&&!confirm('Sair da ficha sem salvar as alterações?'))return;if(adminPages[page]){mobileMenuOpen=false;admin(page);if(page==='reports')auditClient('relatorio_consultado',month).catch(e=>msg(e.message));}}
 function openManagement(page){if(busy||!['usuarios','auditoria'].includes(page))return;if(mode==='studentForm'&&!confirm('Sair da ficha sem salvar as alterações?'))return;location.href='/'+page}
 function panelHeading(title,subtitle,actions=''){return '<div class="panel-heading"><div><h1>'+title+'</h1>'+(subtitle?'<p>'+subtitle+'</p>':'')+'</div><div class="panel-actions">'+actions+'</div></div>'}
@@ -251,7 +249,7 @@ async function csv(){
  const rows=[['ID/CPF','Nome','Presenças'],...monthlyReport().map(r=>[r.identifier,r.name,r.total])];
  download('\uFEFF'+rows.map(r=>r.map(s=>'"'+String(s).replace(/^([\s]*[=+@-])/,"'$1").replace(/"/g,'""')+'"').join(';')).join('\r\n'),'presenca-'+month+'.csv')
 }
-function terminal(){if(!demoMode&&(cloudReady||offlineOnly))startSync();if(busy){timer=setTimeout(terminal,400);return}entry='';view('pin','<section class="center"><small>CHECK-IN • JIU-JÍTSU</small><h1>Marque sua presença</h1><p id="activeSession" class="panel-tag good">'+esc(attendanceLabel({sessionId:sessionAt(date(),academyClock().time,db.logs)}))+'</p>'+button('Abrir câmera · reconhecimento facial','camera(-2)','go')+(db.people.some(p=>p.face)?'':'<p class="mini">Nenhuma biometria facial cadastrada ainda. O professor pode cadastrá-la no perfil do aluno.</p>')+'<p>Ou digite os 11 números do seu CPF</p>'+'<div class="dots" id="dots"></div><div class="pad">'+[1,2,3,4,5,6,7,8,9,'⌫',0,'OK'].map((x,i)=>button(x,'tap('+i+')',i===11?'lime':'')).join('')+'</div>'+offlineStatusMarkup()+'</section>');dots();renderOfflineStatus()}
+function terminal(){if(cloudReady||offlineOnly)startSync();if(busy){timer=setTimeout(terminal,400);return}entry='';view('pin','<section class="center"><small>CHECK-IN • JIU-JÍTSU</small><h1>Marque sua presença</h1><p id="activeSession" class="panel-tag good">'+esc(attendanceLabel({sessionId:sessionAt(date(),academyClock().time,db.logs)}))+'</p>'+button('Abrir câmera · reconhecimento facial','camera(-2)','go')+(db.people.some(p=>p.face)?'':'<p class="mini">Nenhuma biometria facial cadastrada ainda. O professor pode cadastrá-la no perfil do aluno.</p>')+'<p>Ou digite os 11 números do seu CPF</p>'+'<div class="dots" id="dots"></div><div class="pad">'+[1,2,3,4,5,6,7,8,9,'⌫',0,'OK'].map((x,i)=>button(x,'tap('+i+')',i===11?'lime':'')).join('')+'</div>'+offlineStatusMarkup()+'</section>');dots();renderOfflineStatus()}
 function dots(){$('dots').textContent='●'.repeat(entry.length)+'○'.repeat(11-entry.length)}
 function tap(i){
  if(busy)return;
@@ -276,7 +274,7 @@ function check(p,method){return run(async()=>{
  const clock=academyClock(),day=clock.day,time=clock.time,sessionId=sessionAt(day,time,db.logs),label=attendanceLabel({sessionId});
  const dup=db.logs.some(l=>l.id===p.id&&l.day===day&&l.sessionId===sessionId);
  let pending=false;
- if(!dup){const mark={id:p.id,day,time,method,sessionId};if(!demoMode&&(offlinePrepared||offlineOnly))pending=await queueOfflinePresence(mark);else await save({people:db.people,logs:db.logs.concat(mark)})}
+ if(!dup){const mark={id:p.id,day,time,method,sessionId};if(offlinePrepared||offlineOnly)pending=await queueOfflinePresence(mark);else await save({people:db.people,logs:db.logs.concat(mark)})}
  else if(offlinePrepared||offlineOnly)pending=offlinePending.some(e=>e.mark.id===p.id&&e.mark.day===day&&sessionAt(day,e.mark.time,db.logs)===sessionId);
  const confirmation=dup?'Presença já registrada':pending?'Presença registrada no aparelho':'Presença confirmada!';
  const message=confirmation+(pending?' · aguardando sincronização':'');
@@ -359,7 +357,7 @@ function jabbarPair(){
  return first.length===1&&second.length===1?{first:first[0],second:second[0]}:null;
 }
 function mergeJabbar(){return run(async()=>{
- if(!cloudReady||demoMode)return msg('Abra a base central antes de unificar.');
+ if(!cloudReady)return msg('Abra a base central antes de unificar.');
  const pair=jabbarPair();if(!pair)return msg('Cadastros não encontrados ou já unificados.');
  const {first,second}=pair;
  if(first.cpf&&second.cpf&&String(first.cpf).replace(/\D/g,'')!==String(second.cpf).replace(/\D/g,''))return msg('Os CPFs são diferentes. Confira os dois cadastros antes da unificação.');

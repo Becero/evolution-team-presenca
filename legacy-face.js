@@ -90,43 +90,134 @@
   }).then(null,function(err){loaded=null;engine=null;throw err;});
   return loaded;
  }
+ // Read only the JPEG header. Decode with orientation reset to 1, then
+ // rotate the pixels ourselves so old/new Safari cannot disagree on EXIF.
+ function jpegOrientation(buffer){
+  var v=new DataView(buffer),n=v.byteLength,p=2,marker,len,tiff,little,ifd,count,i,entry,o;
+  if(n<4||v.getUint16(0)!==0xffd8)return null;
+  while(p+4<=n){
+   if(v.getUint8(p++)!==255)break;
+   while(p<n&&v.getUint8(p)===255)p++;
+   if(p>=n)break;marker=v.getUint8(p++);if(marker===0xda||marker===0xd9)break;
+   if(marker===0||marker===0x01||(marker>=0xd0&&marker<=0xd7))continue;
+   if(p+2>n)break;len=v.getUint16(p);if(len<2||p+len>n)break;
+   if(marker===0xe1&&len>=16&&v.getUint32(p+2)===0x45786966&&v.getUint16(p+6)===0){
+    tiff=p+8;little=v.getUint16(tiff)===0x4949;
+    if(!little&&v.getUint16(tiff)!==0x4d4d||v.getUint16(tiff+2,little)!==42)break;
+    ifd=tiff+v.getUint32(tiff+4,little);if(ifd<tiff||ifd+2>p+len)break;
+    count=v.getUint16(ifd,little);
+    for(i=0;i<count;i++){
+     entry=ifd+2+i*12;if(entry+12>p+len)break;
+     if(v.getUint16(entry,little)===0x0112&&v.getUint16(entry+2,little)===3&&v.getUint32(entry+4,little)===1){
+      o=v.getUint16(entry+8,little);if(o>=1&&o<=8)return {value:o,offset:entry+8,little:little};
+     }
+    }
+   }
+   p+=len;
+  }
+  return null;
+ }
+ function orient(canvas,orientation){
+  if(!orientation||orientation===1)return canvas;
+  var out=document.createElement('canvas'),width=canvas.width,height=canvas.height,ctx;
+  out.width=orientation>=5?height:width;out.height=orientation>=5?width:height;ctx=out.getContext('2d');
+  var transforms={2:[-1,0,0,1,width,0],3:[-1,0,0,-1,width,height],4:[1,0,0,-1,0,height],5:[0,1,1,0,0,0],6:[0,1,-1,0,height,0],7:[0,-1,-1,0,height,width],8:[0,-1,1,0,0,width]};
+  ctx.transform.apply(ctx,transforms[orientation]);ctx.drawImage(canvas,0,0);return out;
+ }
+ function squashRatio(img,width,height){
+  // Classic iOS JPEG canvas bug: the bottom of a scaled image can be transparent.
+  if(!/OS (?:[6-9]|10)_/.test(String(w.navigator&&w.navigator.userAgent||''))||height>4096)return 1;
+  try{
+   var probe=document.createElement('canvas');probe.width=1;probe.height=height;
+   var ctx=probe.getContext('2d');ctx.drawImage(img,0,0);
+   var pixels=ctx.getImageData(0,0,1,height).data,low=0,high=height,mid;
+   if(pixels[3]===0||pixels[(height-1)*4+3]!==0)return 1;
+   while(high-low>1){mid=(low+high)>>1;if(pixels[mid*4+3]===0)high=mid;else low=mid;}
+   var ratio=high/height;return ratio>=0.25&&ratio<0.99?ratio:1;
+  }catch(e){return 1;}
+ }
  function image(file,max){
   return new Promise(function(resolve,reject){
    if(!file||file.size>20*1024*1024){reject(new Error('Selecione uma fotografia de até 20 MB.'));return;}
-   var r=new FileReader();
-   r.onerror=function(){reject(new Error('Não foi possível abrir a fotografia.'));};
-   r.onload=function(){
+   var URLApi=w.URL||w.webkitURL,slicer=file.slice||file.webkitSlice;
+   function open(src,orientation,revoke,fallback){
     var img=new Image();
-    img.onerror=function(){reject(new Error('Formato de fotografia não suportado.'));};
+    img.onerror=function(){if(revoke)revoke();if(fallback){fallback();return;}reject(new Error('Formato de fotografia não suportado.'));};
     img.onload=function(){try{
-     var scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas);
-    }catch(e){reject(e);}};
-    img.src=r.result;
-   };r.readAsDataURL(file);
+     var width=img.naturalWidth||img.width,height=img.naturalHeight||img.height;
+     if(!width||!height)throw new Error('A câmera retornou uma foto vazia. Tire outra.');
+     var scale=Math.min(1,max/Math.max(width,height)),canvas=document.createElement('canvas');
+     canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+     var ratio=squashRatio(img,width,height);
+     canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height/ratio);
+     if(revoke)revoke();resolve(orient(canvas,orientation));
+    }catch(e){if(revoke)revoke();reject(e);}};
+    img.src=src;
+   }
+   function dataUrl(){
+    var r=new FileReader();r.onerror=function(){reject(new Error('Não foi possível abrir a fotografia.'));};
+    r.onload=function(){open(r.result,1,null,null);};r.readAsDataURL(file);
+   }
+   if(!URLApi||!URLApi.createObjectURL||!slicer||!w.Blob){dataUrl();return;}
+   function objectUrl(blob,o){
+    try{var url=URLApi.createObjectURL(blob);open(url,o,function(){URLApi.revokeObjectURL(url);},dataUrl);}catch(e){dataUrl();}
+   }
+   try{
+    var header=new FileReader();
+    if(typeof header.readAsArrayBuffer!=='function'){dataUrl();return;}
+    header.onerror=dataUrl;
+    header.onload=function(){
+     try{
+      var meta=jpegOrientation(header.result);
+      if(!meta||meta.value===1){objectUrl(file,1);return;}
+      var replacement=new Uint8Array(meta.little?[1,0]:[0,1]);
+      var reset=new Blob([slicer.call(file,0,meta.offset),replacement,slicer.call(file,meta.offset+2)],{type:'image/jpeg'});
+      objectUrl(reset,meta.value);
+     }catch(e){dataUrl();}
+    };
+    header.readAsArrayBuffer(slicer.call(file,0,Math.min(file.size,256*1024)));
+   }catch(e){dataUrl();}
   });
  }
- function infer(canvas,status){
-  var api=w.faceapi,tensor=null,pixels,rgb,i,j=0,result;
-  status('Analisando fotografia por CPU. Aguarde...');
+ function infer(canvas,size,status){
+  var api=w.faceapi,tensor=null,pixels,rgb,i,j=0,result,opaque=0;
   try{
-   // Feed plain RGB data to the CPU backend, avoiding WebGL/fromPixels paths.
    pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
    rgb=new Int32Array(canvas.width*canvas.height*3);
-   for(i=0;i<pixels.length;i+=4){rgb[j++]=pixels[i];rgb[j++]=pixels[i+1];rgb[j++]=pixels[i+2];}
+   for(i=0;i<pixels.length;i+=4){rgb[j++]=pixels[i];rgb[j++]=pixels[i+1];rgb[j++]=pixels[i+2];if(pixels[i+3]>0)opaque++;}
+   if(opaque<canvas.width*canvas.height*0.75)throw new Error('A foto saiu incompleta ou vazia (F05). Tire outra com o rosto centralizado.');
    tensor=engine.tensor3d(rgb,[canvas.height,canvas.width,3],'int32');
-   result=api.detectAllFaces(tensor,new api.TinyFaceDetectorOptions({inputSize:224,scoreThreshold:0.55})).withFaceLandmarks(true).withFaceDescriptors();
+   result=api.detectAllFaces(tensor,new api.TinyFaceDetectorOptions({inputSize:size,scoreThreshold:0.55})).withFaceLandmarks(true).withFaceDescriptors();
   }catch(err){if(tensor)tensor.dispose();return Promise.reject(err);}
   return Promise.resolve(result).then(function(faces){
    tensor.dispose();
-   if(faces.length!==1)throw new Error(faces.length?'Aproxime somente um rosto.':'Nenhum rosto encontrado. Tire outra foto ou use o CPF.');
-   return Array.from(faces[0].descriptor);
+   if(faces.length>1)throw new Error('Aproxime somente um rosto.');
+   if(!faces.length)return null;
+   var descriptor=Array.from(faces[0].descriptor);
+   if(descriptor.length!==128||!descriptor.every(function(x){return typeof x==='number'&&isFinite(x);}))throw new Error('Biometria inválida. Tire outra fotografia.');
+   return descriptor;
   },function(err){tensor.dispose();throw err;});
  }
+ function tryFaces(canvas,status,preview,shouldContinue){
+  // First use the same 320-pixel detector as the modern terminal.
+  // A larger input and right-angle rotations rescue photos that older Safari
+  // supplied with an incorrect orientation. Never lower the matching threshold.
+  var tries=[{o:1,size:320},{o:1,size:416},{o:6,size:320},{o:8,size:320},{o:3,size:320}];
+  function publish(c){if(preview)try{preview(c.toDataURL('image/jpeg',.72));}catch(e){}}
+  function next(i){
+   if(shouldContinue&&!shouldContinue())return Promise.reject(new Error('Análise cancelada.'));
+   if(i>=tries.length)return Promise.reject(new Error('Nenhum rosto encontrado após ajustar a foto. Aproxime o rosto, fique de frente e use boa iluminação.'));
+   var attempt=tries[i],c=orient(canvas,attempt.o);
+   status('Analisando fotografia por CPU ('+(i+1)+'/'+tries.length+'). Aguarde...');
+   return infer(c,attempt.size,status).then(function(result){if(shouldContinue&&!shouldContinue())throw new Error('Análise cancelada.');if(result){publish(c);return result;}return new Promise(function(resolve){setTimeout(resolve,0);}).then(function(){return next(i+1);});});
+  }
+  publish(canvas);return next(0);
+ }
  w.tatameFace={
-  recognize:function(file,status){
+  recognize:function(file,status,preview,shouldContinue){
    if(!w.Promise)return {then:function(ok,fail){fail(new Error('Este Safari não suporta reconhecimento facial.'));}};
-   return image(file,480).then(function(canvas){
-    return model(status).then(function(){return infer(canvas,status);});
+   return image(file,640).then(function(canvas){
+    return model(status).then(function(){return tryFaces(canvas,status,preview,shouldContinue);});
    });
   },
   thumbnail:function(file){return image(file,240).then(function(canvas){var quality=.85,s=canvas.toDataURL('image/jpeg',quality);while(s.length>34000&&quality>.2){quality-=.1;s=canvas.toDataURL('image/jpeg',quality);}if(s.length>34000||s.indexOf('data:image/jpeg;base64,')!==0)throw new Error('Não foi possível reduzir a foto.');return s;});}

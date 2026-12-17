@@ -54,8 +54,8 @@
   var ticket=++faceGeneration;el('cancelFace').className='';
   function finished(){clearTimeout(faceTimer);el('cancelFace').className='hide';}
   function failed(err){if(ticket!==faceGeneration)return;finished();faceGeneration++;lock(false);notice((err&&err.message)||'Reconhecimento indisponível. Use o CPF.');}
-  faceTimer=setTimeout(function(){failed(new Error('O reconhecimento demorou demais. Utilize o CPF.'));},120000);
-  try{window.tatameFace.recognize(file,function(s){if(ticket===faceGeneration)notice(s);}).then(function(vec){faceTask=false;if(ticket!==faceGeneration)return;finished();sendMark({descriptor:vec});},function(err){faceTask=false;failed(err);});}catch(e){faceTask=false;failed(e);}
+  faceTimer=setTimeout(function(){failed(new Error('O reconhecimento demorou demais. Utilize o CPF.'));},240000);
+  try{window.tatameFace.recognize(file,function(s){if(ticket===faceGeneration)notice(s);},null,function(){return ticket===faceGeneration;}).then(function(vec){faceTask=false;if(ticket!==faceGeneration)return;finished();sendMark({descriptor:vec});},function(err){faceTask=false;failed(err);});}catch(e){faceTask=false;failed(e);}
  };
  el('cancelFace').onclick=function(){faceGeneration++;clearTimeout(faceTimer);this.className='hide';lock(false);notice('Análise cancelada. Use o CPF ou tente outra foto.');};
  window.tatameLegacy={show:show,notice:notice,request:request,start:start,reset:reset,isBusy:function(){return busy;}};

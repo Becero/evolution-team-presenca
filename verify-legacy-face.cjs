@@ -23,7 +23,7 @@ async function test(fail){
  this.addEventListener=function(type,fn){this.errorHandler=fn;};this.removeEventListener=function(){};
  this.document={head:{appendChild:function(node){loadScript(node);}},createElement:function(name){
  if(name==='script')return {};
- var x=new HTMLCanvasElement();x.style={};x.getContext=function(kind){if(kind!=='2d')return null;return {drawImage:function(){},getImageData:function(){return {data:new Uint8ClampedArray(x.width*x.height*4)};}};};return x;
+ var x=new HTMLCanvasElement();x.style={};x.getContext=function(kind){if(kind!=='2d')return null;return {drawImage:function(){},transform:function(){},getImageData:function(){var pixels=new Uint8ClampedArray(x.width*x.height*4);for(var i=3;i<pixels.length;i+=4)pixels[i]=255;return {data:pixels};}};};return x;
  }};
  this.XMLHttpRequest=function(){};
  XMLHttpRequest.prototype.open=function(method,url){this.url=url;};
@@ -31,8 +31,12 @@ async function test(fail){
  `,c);
  c.asset=(url)=>Array.from(fs.readFileSync(path.join(root,url.split('?')[0])));
  c.loadScript=(node)=>{if(!fail){try{vm.runInContext(fs.readFileSync(path.join(root,'dist/model/face-api-legacy.min.js'),'utf8'),c,{filename:'face-api-legacy.min.js'});}catch(e){if(c.errorHandler)c.errorHandler({filename:'face-api-legacy.min.js',message:e.message});}}node.onload();};
- vm.runInContext(fs.readFileSync(path.join(root,'legacy-face.js'),'utf8'),c);
+ vm.runInContext(fs.readFileSync(path.join(root,'legacy-face.js'),'utf8').replace('}(window));','w.__faceTest={jpegOrientation:jpegOrientation,orient:orient};}(window));'),c);
+ // EXIF orientation 6: little-endian TIFF; tag value offset is 30 bytes.
+ const exif=Uint8Array.from([255,216,255,225,0,34,69,120,105,102,0,0,73,73,42,0,8,0,0,0,1,0,18,1,3,0,1,0,0,0,6,0,0,0,0,0,0,0,255,217]);
+ c.exif=exif.buffer;const meta=vm.runInContext('__faceTest.jpegOrientation(exif)',c);assert.equal(meta.value,6);assert.equal(meta.offset,30);assert.equal(meta.little,true);
+ const rotated=vm.runInContext('var z=document.createElement("canvas");z.width=200;z.height=100;__faceTest.orient(z,6)',c);assert.equal(rotated.width,100);assert.equal(rotated.height,200);
  try{await vm.runInContext("tatameFace.recognize({size:100},function(s){console.log(s);})",c);throw Error('unexpected face');}
  catch(e){console.log('RESULT',e.message);if(fail)assert.match(e.message,/F02/);else assert.match(e.message,/Nenhum rosto encontrado/);}
 }
-(async()=>{await test(false);await test(true);console.log('PASS immutable Function.name (Safari 9), CPU, models and controlled diagnostic');})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await test(false);await test(true);console.log('PASS immutable Function.name, EXIF orientation, CPU, models and controlled diagnostic');})().catch(e=>{console.error(e);process.exitCode=1;});

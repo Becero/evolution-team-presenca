@@ -91,8 +91,9 @@
   });
  }
 
- var worker=null,state='idle',job=null,activeId=null,nextId=0,lastError='',warmStatus=null,watchdog=null;
- function update(value){if(warmStatus)warmStatus(value);}
+ var worker=null,state='idle',job=null,activeId=null,nextId=0,lastError='',warmStatus=null,watchdog=null,statusMessage='Facial: preparação ao abrir a câmera.';
+ function update(value){statusMessage=value;if(warmStatus)warmStatus(value);}
+ function observe(status){warmStatus=status;if(status)status(statusMessage);}
  function prepare(status){
   if(status)warmStatus=status;
   if(state==='working'){update('Processador facial ocupado.');return;}
@@ -101,8 +102,9 @@
   if(!w.Worker){state='error';lastError='Este Safari não suporta processamento facial rápido. Use o CPF.';update(lastError);return;}
   state='loading';update('Preparando reconhecimento facial...');
   try{
-   worker=new w.Worker('/legacy-face-worker.js?v=1');
+   var instance=new w.Worker('/legacy-face-worker.js?v=1');worker=instance;
    worker.onmessage=function(e){
+    if(worker!==instance)return;
     var m=e.data;
     if(m.type==='ready'){clearTimeout(watchdog);state='ready';update('Reconhecimento facial pronto.');if(job)dispatch();return;}
     if(m.type==='error'&&m.id==null){broken(m.message);return;}
@@ -111,12 +113,19 @@
     if(job&&job.id===m.id){if(m.type==='result')job.finish(null,m.descriptor);else job.finish(new Error(m.message));}
    };
    watchdog=setTimeout(function(){broken('Não foi possível preparar os modelos faciais. Use o CPF.');},60000);
-   worker.onerror=function(e){broken('Processador facial indisponível (F02). Use o CPF.');};
+   worker.onerror=function(e){if(worker!==instance)return;broken('Processador facial indisponível (F02). Use o CPF.');};
   }catch(e){broken('Não foi possível iniciar o reconhecimento. Use o CPF.');}
  }
  function broken(message){
   clearTimeout(watchdog);if(worker)worker.terminate();worker=null;state='error';activeId=null;lastError=message;update(message);
   if(job)job.finish(new Error(message));
+ }
+ function stop(){
+  if(!worker&&state==='idle'&&!job)return;
+  clearTimeout(watchdog);var previous=worker;worker=null;state='idle';activeId=null;lastError='';
+  if(previous)previous.terminate();
+  if(job)job.finish(new Error('Análise cancelada.'));
+  update('Facial: preparação ao abrir a câmera.');
  }
  function dispatch(){
   if(!job||!job.canvas||state!=='ready')return;
@@ -142,7 +151,7 @@
     if(err)reject(err);else if(!valid())reject(new Error('Análise cancelada ou tempo esgotado. Use o CPF.'));else resolve(result);
    }
    job={id:id,canvas:null,valid:valid,finish:finish,status:status};
-   timer=setTimeout(function(){finish(new Error('Limite de 5 segundos atingido. Use o CPF.'));},5000);
+   timer=setTimeout(function(){var analyzing=state==='working';finish(new Error('Limite de 5 segundos atingido. Use o CPF.'));if(analyzing)stop();},5000);
    status(state==='loading'?'Preparando reconhecimento facial...':'Preparando foto...');
    image(file,320).then(function(canvas){
     if(!job||job.id!==id)return;
@@ -153,8 +162,8 @@
   });
  }
  w.tatameFace={
-  prepare:prepare,recognize:recognize,
-  cancel:function(){if(job)job.finish(new Error('Análise cancelada.'));},
+  prepare:prepare,observe:observe,recognize:recognize,stop:stop,
+  cancel:stop,
   thumbnail:function(file){return image(file,240).then(function(canvas){var quality=.85,s=canvas.toDataURL('image/jpeg',quality);while(s.length>34000&&quality>.2){quality-=.1;s=canvas.toDataURL('image/jpeg',quality);}if(s.length>34000||s.indexOf('data:image/jpeg;base64,')!==0)throw new Error('Não foi possível reduzir a foto.');return s;});}
  };
 }(window));

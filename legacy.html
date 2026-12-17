@@ -14,7 +14,6 @@ button.primary[data-pressed="1"]{background:#226b58;color:white}
 #pad button{border-radius:7px}
 .terminal-mode #notice{height:72px;overflow:auto;margin-bottom:10px;font-size:15px}
 .terminal-mode #notice.hide{display:block!important;visibility:hidden}
-#faceWarmStatus{height:42px;overflow:auto;margin:7px 0;font-size:14px}
 </style>
 </head>
 <body>
@@ -23,11 +22,11 @@ button.primary[data-pressed="1"]{background:#226b58;color:white}
 <div id="notice" class="hide" role="status" aria-live="polite"></div>
 <section id="loading"><h1>Verificando acesso...</h1><p>Conecte o iPad à internet.</p><button id="retry" class="hide">Tentar novamente</button><p>Se continuar nesta tela, confirme que o JavaScript está ativado no Safari.</p></section>
 <section id="auth" class="hide">
-<small>ACESSO DO PROFESSOR</small><h1>Ativar terminal</h1><p>Entre para liberar o registro de presença por CPF ou foto.</p>
+<small>ACESSO DO PROFESSOR</small><h1>Ativar terminal</h1><p>Entre para liberar o registro de presença por CPF.</p>
 <form id="loginForm" autocomplete="off"><label>Usuário<input id="user" type="text" autocapitalize="none" autocorrect="off" autocomplete="off"></label><label>Senha<input id="password" type="password" autocomplete="off"></label><button id="loginBtn" class="primary" type="submit">Ativar terminal</button></form><button id="adminFromLogin">Painel do professor</button>
 </section>
 <section id="terminal" class="hide">
-<small>CHECK-IN · JIU-JÍTSU</small><h1>Marque sua presença</h1><label id="faceLabel" class="capture">Reconhecimento facial · tirar foto<input id="facePhoto" type="file" accept="image/*" capture="user" aria-label="Tirar foto para reconhecimento"></label><button id="cancelFace" class="hide">Cancelar análise facial</button><p class="foot">Tire uma foto de frente, com boa iluminação. Análise de até 5 segundos.</p><p class="foot" id="faceWarmStatus">Facial: preparação ao abrir a câmera.</p><p>Ou digite os 11 números do CPF.</p>
+<small>CHECK-IN · JIU-JÍTSU</small><h1>Marque sua presença</h1><p>Digite os 11 números do seu CPF.</p>
 <div id="dots" aria-label="CPF informado" class="empty"></div>
 <div id="pad"><button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button><button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button><button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button><button data-key="del" aria-label="Apagar">⌫</button><button data-key="0">0</button><button data-key="ok" class="confirm">OK</button></div>
 <button id="clear">Limpar CPF</button><button id="adminFromTerminal">Professor</button><button id="exit">Encerrar terminal</button>
@@ -37,5 +36,5 @@ button.primary[data-pressed="1"]{background:#226b58;color:white}
 <section id="adminPanel" class="hide"><small>EVOLUTION TEAM</small><h1>Área do professor</h1><nav class="admin-nav" id="adminNav"><button data-tab="overview">Visão geral</button><button data-tab="students">Alunos</button><button data-tab="attendance">Presenças</button><button data-tab="reports">Relatórios</button><button data-tab="data">Importação e exportação</button></nav><div class="admin-actions"><button id="adminRefresh">Atualizar base</button><button id="adminExit">Sair · terminal</button></div><div id="adminContent"></div></section>
 <p class="foot">Versão para iPad antigo · <a href="/">Sistema completo</a></p>
 </main>
-<script src="/legacy-touch.js?v=1"></script><script src="/legacy-face.js?v=6"></script><script src="/legacy.js?v=5"></script><script src="/legacy-admin.js?v=3"></script>
+<script src="/legacy-touch.js?v=1"></script><script src="/legacy-face.js?v=6"></script><script src="/legacy.js?v=6"></script><script src="/legacy-admin.js?v=3"></script>
 </body></html>

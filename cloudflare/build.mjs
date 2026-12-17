@@ -3,7 +3,7 @@ import {resolve,relative} from 'node:path';
 import {createHash} from 'node:crypto';
 const root=resolve(import.meta.dirname,'..'),out=resolve(root,'dist');
 await rm(out,{recursive:true,force:true});await mkdir(out,{recursive:true});
-for(const name of ['index.html','legacy.html','legacy.js','legacy-face.js','legacy-admin.js','app.js','alunos.js','cloud.js','offline.js','importar.js','look.css','dojo.svg','ziplib.js','ziplib.LICENSE','manifest.webmanifest','model'])await cp(resolve(root,name),resolve(out,name),{recursive:true});
+for(const name of ['index.html','legacy.html','legacy.js','legacy-face.js','legacy-face-worker.js','legacy-admin.js','app.js','alunos.js','cloud.js','offline.js','importar.js','look.css','dojo.svg','ziplib.js','ziplib.LICENSE','manifest.webmanifest','model'])await cp(resolve(root,name),resolve(out,name),{recursive:true});
 // Safari 9 exposes a non-configurable Function.name (WebKit bug 146774).
 // Generate a separate bundle; the original face-api and all models remain unchanged.
 const originalFace=await readFile(resolve(root,'model/face-api.min.js'),'utf8');

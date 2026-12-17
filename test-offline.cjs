@@ -37,7 +37,7 @@ function fresh(){
  await t.run('registerPresence()');assert.equal(t.run('mode'),'pin');assert.equal(t.run('offlineOnly'),true);
  await t.run("cloudLogin(true,'admin')");
  t.run('terminal();continuousCamera=true');online=false;
- await t.run("check(db.people[0],'Facial')");assert.equal(storage.pending.size,1);assert.match(t.el('status').textContent,/aguardando sincronização/);assert.equal(server.logs.length,0);assert.ok(!JSON.stringify([...storage.pending.values()]).includes('2026-12-16'));
+ await t.run("check(db.people[0],'Facial')");assert.equal(storage.pending.size,1);assert.match(t.el('status').innerHTML,/aguardando sincronização/);assert.equal(server.logs.length,0);assert.ok(!JSON.stringify([...storage.pending.values()]).includes('2026-12-16'));
  await t.run("check(db.people[0],'CPF')");assert.equal(storage.pending.size,1);
  await assert.rejects(t.run('flushOfflineQueue()'));assert.equal(storage.pending.size,1);
  // A failed connection must not block the active kiosk, stop the camera or erase a queued mark.

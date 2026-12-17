@@ -193,3 +193,12 @@ textarea{width:100%;max-width:100%;border:1px solid #bccdc7;border-radius:12px;p
 .settings-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;width:100%}
 .settings-actions button{margin:0}
 @media(max-width:760px){.panel-sidebar .nav-group-label{grid-column:1/-1;text-align:left;padding:9px 8px 3px}.attendance-tabs{width:100%}.attendance-tabs button{flex:1;min-width:0;white-space:normal;font-size:13px;padding:10px 8px}.settings-actions button{white-space:normal;min-width:0;max-width:100%}}
+
+.check-receipt{display:flex;align-items:center;justify-content:center;gap:14px;text-align:left;max-width:100%;line-height:1.25}
+.check-receipt-photo,.check-receipt-icon{flex:none;display:block;width:70px;height:70px;border-radius:12px}
+.check-receipt-photo{object-fit:cover}
+.check-receipt-icon{background:#c5e9b3;color:#18573b;text-align:center;line-height:70px;font-size:36px}
+.check-receipt-copy{min-width:0;overflow-wrap:anywhere}
+.check-receipt-copy strong,.check-receipt-copy b,.check-receipt-copy small{display:block;letter-spacing:0}
+.check-receipt-copy strong{font-size:18px}.check-receipt-copy b{font-size:24px}.check-receipt-copy small{font-size:13px}
+.check-receipt-panel{background:#def2d8;color:#18573b;padding:28px}

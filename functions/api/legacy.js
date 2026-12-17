@@ -79,7 +79,7 @@ export async function login({request,env}){
   if(changed.meta.changes!==1)return bad("Acesso alterado. Tente novamente.",409);
  }
  const prepared=await env.DB.prepare("SELECT id FROM legacy_terminal_key WHERE id=1").first();
- if(!prepared)return bad("Professor: ative o terminal antigo no painel, em Importação e exportação.",409);
+ if(!prepared)return bad("Professor: ative o terminal antigo no painel, em Configurações.",409);
  const t=b64(random(32));
  // Domain separation: even a copied legacy token is not accepted by the admin API.
  await env.DB.prepare("INSERT INTO sessions(token_hash,teacher_id,expires_at) VALUES(?,?,unixepoch()+28800)").bind(await terminalTokenHash(t),row.id).run();
@@ -103,6 +103,11 @@ export function findFace(people,descriptor){
  const matches=people.filter(p=>validDescriptor(p.face)).map(p=>({p,d:faceDistance(p.face,descriptor)})).sort((a,b)=>a.d-b.d);
  return matches.length&&matches[0].d<0.45&&(!matches[1]||matches[1].d-matches[0].d>0.08)?[matches[0].p]:[];
 }
+// Return only a bounded, existing JPEG from the matched student's profile, on request.
+function receiptPhoto(value){
+ if(typeof value!=="string"||value.length>34000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value))return null;
+ try{const bytes=atob(value.slice(23));return bytes.length>100&&bytes.charCodeAt(0)===255&&bytes.charCodeAt(1)===216&&bytes.charCodeAt(2)===255&&bytes.charCodeAt(bytes.length-2)===255&&bytes.charCodeAt(bytes.length-1)===217?value:null;}catch{return null}
+}
 export async function mark({request,env}){
  if(!sameOrigin(request))return bad("Origem não autorizada.",403);
  if(!await terminalSession(request,env))return bad("Sessão expirada. Peça ao professor para ativar o terminal.",401);
@@ -119,6 +124,7 @@ export async function mark({request,env}){
   if(hits.length!==1)return bad(facial?"Rosto não reconhecido. Tente outra foto ou use o CPF.":"CPF não reconhecido. Procure o professor.",404);
   const p=hits[0],logs=normalizeAttendance(data.logs),sessionId=sessionAt(day,time,logs);
   const result={ok:true,firstName:String(p.name||"Aluno").trim().split(/\s+/)[0],session:attendanceLabel({sessionId})};
+  if(input.includePhoto===true){const photo=receiptPhoto(p.photo);if(photo)result.photo=photo;}
   if(logs.some(l=>l.id===p.id&&l.day===day&&l.sessionId===sessionId))return response({...result,duplicate:true});
   data.logs=normalizeAttendance(logs.concat({id:p.id,day,time,method:facial?"Facial":"CPF",sessionId}));
   const written=await writeSnapshot(env,await encrypt(data,key,current.envelope.salt),current.revision);

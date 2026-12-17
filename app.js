@@ -4,7 +4,7 @@ function academyClock(){const d=new Date();try{const p=new Intl.DateTimeFormat('
 let db,key,salt,raw,entry='',mode='',timer,stream,epoch=0,loading,month=date().slice(0,7),fails=0,until=0,busy=false,continuousCamera=false,holdUntil=0,lastCheckedId=null;
 function msg(s){if(s)window.scrollTo(0,0);$('msg').textContent=s}
 function view(m,h){if(m!=='attendanceImport')attendanceImportRows=[];if(m!=='studentForm'){photoDraft='';photoLoading=false;photoRevision++}pending=[];clearTimeout(timer);stopCam();mode=m;msg('');const panel=panelModes.includes(m);$('tatameLogo').disabled=!panel||!cloudReady;if(!panel)mobileMenuOpen=false;document.body.classList.toggle('admin-ui',panel);$('app').innerHTML=panel?adminShell(m,h):h;$('top').innerHTML=m==='pin'?button('Professor','login()'):panel?'Painel do professor':'';$('day').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});window.scrollTo(0,0);rememberNavigation()}
-function stopCam(){continuousCamera=false;holdUntil=0;lastCheckedId=null;$('status').className='';epoch++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;releasePhotoCamera();$('v').srcObject=null;$('cam').hidden=true;if(mode==='pin')rememberNavigation()}
+function stopCam(){continuousCamera=false;holdUntil=0;lastCheckedId=null;$('status').className='';$('status').textContent='';epoch++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;releasePhotoCamera();$('v').srcObject=null;$('cam').hidden=true;if(mode==='pin')rememberNavigation()}
 async function derive(p,s){let k=await crypto.subtle.importKey('raw',bytes(p),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:new Uint8Array(s),iterations:210000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 async function save(next){await saveCentral(next)}
 function packCipher(buf){const a=new Uint8Array(buf);let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode.apply(null,a.subarray(i,i+8192));return btoa(s)}
@@ -253,7 +253,7 @@ function terminal(){if(cloudReady||offlineOnly)startSync();if(busy){timer=setTim
 function dots(){$('dots').textContent='●'.repeat(entry.length)+'○'.repeat(11-entry.length)}
 function tap(i){
  if(busy)return;
- if(!continuousCamera)stopCam();
+ if(!continuousCamera)stopCam();else if($('status').className==='confirmed'){$('status').className='';$('status').textContent='';}
  msg('');clearTimeout(timer);
  timer=setTimeout(()=>{if(continuousCamera&&mode==='pin'){entry='';dots();msg('')}else terminal()},20000);
  if(i===9)entry=entry.slice(0,-1);
@@ -267,6 +267,11 @@ function tap(i){
  }else if(entry.length<11)entry+=i===10?0:i+1;
  dots()
 }
+function checkReceipt(p,title,label,pending){
+ const name=String(p.name||'Aluno').trim().split(/\s+/)[0]||'Aluno';
+ const photo=validPhoto(p.photo)&&p.photo.startsWith('data:image/jpeg;base64,/9j/')?'<img class="check-receipt-photo" src="'+p.photo+'" alt="">':'<span class="check-receipt-icon" aria-hidden="true">✓</span>';
+ return '<span class="check-receipt">'+photo+'<span class="check-receipt-copy"><strong>'+esc(title)+'</strong><b>'+esc(name)+'</b><small>'+esc(label)+(pending?' · aguardando sincronização':'')+'</small></span></span>';
+}
 function check(p,method){return run(async()=>{
  const keepCamera=continuousCamera&&mode==='pin',token=epoch;
  if(!keepCamera)stopCam();
@@ -277,16 +282,15 @@ function check(p,method){return run(async()=>{
  if(!dup){const mark={id:p.id,day,time,method,sessionId};if(offlinePrepared||offlineOnly)pending=await queueOfflinePresence(mark);else await save({people:db.people,logs:db.logs.concat(mark)})}
  else if(offlinePrepared||offlineOnly)pending=offlinePending.some(e=>e.mark.id===p.id&&e.mark.day===day&&sessionAt(day,e.mark.time,db.logs)===sessionId);
  const confirmation=dup?'Presença já registrada':pending?'Presença registrada no aparelho':'Presença confirmada!';
- const message=confirmation+(pending?' · aguardando sincronização':'');
  if($('activeSession'))$('activeSession').textContent=label;
  if(mode!=='pin'||(keepCamera&&token!==epoch))return;
  if(keepCamera){
   clearTimeout(timer);lastCheckedId=p.id;holdUntil=Date.now()+3000;entry='';dots();
   $('status').className='confirmed';
-  $('status').textContent=message+' · '+p.name.split(' ')[0]+' · '+label;
+  $('status').innerHTML=checkReceipt(p,confirmation,label,pending);
   msg('');return
  }
- view('ok','<section class="center"><h1>'+esc(confirmation)+'</h1>'+(pending?'<p>Aguardando sincronização.</p>':'')+'<p>'+esc(p.name.split(' ')[0])+' · '+esc(label)+' · '+day.split('-').reverse().join('/')+'</p></section>');timer=setTimeout(terminal,3000)
+ view('ok','<section class="center check-receipt-panel">'+checkReceipt(p,confirmation,label,pending)+'</section>');timer=setTimeout(terminal,3000)
 })}
 function enroll(i){if(confirm('Cadastrar a facial de '+db.people[i].name+'? Confirme a autorização e enquadre somente este aluno.'))camera(i)}
 function models(){if(!loading)loading=new Promise((ok,no)=>{let s=document.createElement('script');s.onload=ok;s.onerror=no;s.src='model/face-api.min.js';document.head.appendChild(s)}).then(()=>Promise.all([faceapi.nets.tinyFaceDetector,faceapi.nets.faceLandmark68TinyNet,faceapi.nets.faceRecognitionNet].map(n=>n.loadFromUri('./model'))));return loading}

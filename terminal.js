@@ -2,7 +2,22 @@
  'use strict';
  const el=id=>document.getElementById(id),stateKey='tatame-terminal-camera-v1';
  let entry='',busy=false,entryTimer=null,noticeTimer=null,stream=null,epoch=0,modelPromise=null,lastVector=null,cameraActive=false;
- const status=(s,good=false)=>{clearTimeout(noticeTimer);const n=el('status');n.textContent=s||'';n.className='status'+(good?' good':'');n.hidden=!s;};
+ function clearReceipt(){
+  if(el('receipt').hidden)return;
+  el('receipt').hidden=true;el('receiptPhoto').hidden=true;el('receiptPhoto').removeAttribute('src');
+  for(const id of ['receiptTitle','receiptName','receiptSession'])el(id).textContent='';
+ }
+ const status=(s,good=false)=>{clearTimeout(noticeTimer);clearReceipt();const n=el('status');el('statusMessage').textContent=s||'';n.className='status'+(good?' good':'');n.hidden=!s;};
+ function showReceipt(r){
+  status('');if(document.hidden)return;el('status').className='status good';el('status').hidden=false;
+  el('receiptTitle').textContent=r.duplicate?'Presença já registrada':'Presença confirmada!';
+  el('receiptName').textContent=r.firstName||'Aluno';el('receiptSession').textContent=r.session||'';
+  const photo=r.photo,valid=typeof photo==='string'&&photo.length<=34000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(photo);
+  el('receiptFallback').hidden=valid;
+  if(valid){el('receiptPhoto').src=photo;el('receiptPhoto').hidden=false;}
+  el('receipt').hidden=false;noticeTimer=setTimeout(()=>status(''),5000);
+ }
+ el('receiptPhoto').onerror=()=>{el('receiptPhoto').hidden=true;el('receiptPhoto').removeAttribute('src');el('receiptFallback').hidden=false;};
  function show(id){for(const name of ['loading','auth','kiosk'])el(name).hidden=name!==id;}
  function draw(){el('cpfDisplay').textContent=entry?entry.replace(/^(\d{3})(?=\d)/,'$1.').replace(/^(\d{3}\.\d{3})(?=\d)/,'$1.').replace(/^(\d{3}\.\d{3}\.\d{3})(?=\d)/,'$1-'):'Digite o CPF';el('cpfDisplay').className=entry?'':'empty';}
  function reset(){clearTimeout(entryTimer);entry='';draw();}
@@ -29,7 +44,7 @@
  };
  async function mark(payload){
   if(busy)return;lock(true);clearTimeout(entryTimer);status('Registrando presença…');
-  try{const r=await api('/api/legacy/mark',payload);reset();status((r.duplicate?'Presença já registrada':'Presença confirmada!')+' · '+r.firstName+' · '+r.session,true);noticeTimer=setTimeout(()=>status(''),4500);}
+  try{const r=await api('/api/legacy/mark',{...payload,includePhoto:true});reset();showReceipt(r);}
   catch(e){reset();status(e.message);if(e.status===401){stopCamera();show('auth');}}
   finally{lock(false);}
  }
@@ -64,6 +79,7 @@
   if(ticket===epoch)setTimeout(()=>scan(ticket),400);
  }
  el('cameraButton').onclick=startCamera;el('closeCamera').onclick=()=>stopCamera();
- window.addEventListener('pagehide',()=>stopCamera(false));
+ window.addEventListener('pagehide',()=>{status('');stopCamera(false);});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!el('receipt').hidden)status('');});
  start();
 }());

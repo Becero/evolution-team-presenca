@@ -83,7 +83,10 @@ try{
  assert.equal((await call('/api/auth/me','GET',undefined,kioskHeaders)).status,200);
  assert.equal((await (await call('/api/auth/me','GET',undefined,kioskHeaders)).json()).authenticated,false);
  assert.deepEqual(await (await call('/api/legacy/me','GET',undefined,kioskHeaders)).json(),{authenticated:true});
- assert.equal((await call('/api/legacy/mark','POST',{cpf:'52998224725'},kioskHeaders)).status,200);
+ const receipt=await call('/api/legacy/mark','POST',{cpf:'52998224725',includePhoto:true},kioskHeaders);assert.equal(receipt.status,200);assert.equal(receipt.headers.get('Cache-Control'),'no-store');const marked=await receipt.json();assert.equal(marked.photo,photo);assert.equal(marked.firstName,'Aluno');assert.equal(marked.duplicate,false);assert(!JSON.stringify(marked).includes('52998224725'));assert(!JSON.stringify(marked).includes('private@'));
+ const repeat=await (await call('/api/legacy/mark','POST',{cpf:'52998224725',includePhoto:true},kioskHeaders)).json();assert.equal(repeat.duplicate,true);assert.equal(repeat.photo,photo);
+ const noPhoto=await (await call('/api/legacy/mark','POST',{cpf:'11122233396',includePhoto:true},kioskHeaders)).json();assert.equal(noPhoto.photo,undefined);
+ assert.equal((await call('/api/legacy/mark','POST',{cpf:'52998224725',includePhoto:true})).status,401);
  assert.equal((await configure('New-Terminal-88')).status,200);
  assert.equal((await (await call('/api/legacy/me','GET',undefined,kioskHeaders)).json()).authenticated,false);
  assert.equal((await call('/api/terminal/activate','POST',{password:'Terminal-77A'})).status,401);

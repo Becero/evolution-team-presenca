@@ -12,15 +12,16 @@ button{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-sel
 button[data-pressed="1"]{background:#adcabb;color:#12392e}
 button.primary[data-pressed="1"]{background:#226b58;color:white}
 #pad button{border-radius:7px}
-.terminal-mode #notice{height:72px;overflow:auto;margin-bottom:10px;font-size:15px}
+.terminal-mode #notice{height:90px;overflow:auto;margin-bottom:10px;font-size:15px}
 .terminal-mode #notice.hide{display:block!important;visibility:hidden}
 header #legacyLogo{padding:0;margin:0;background:transparent;color:inherit;border:0;min-height:0}header #legacyLogo:disabled{opacity:1;cursor:default}
+[hidden]{display:none!important}.receipt{display:table;width:100%;text-align:left;table-layout:fixed;height:60px}.receipt-avatar{display:table-cell;width:72px;vertical-align:middle}.receipt-avatar img,.receipt-avatar span{display:inline-block;width:58px;height:58px;vertical-align:middle;border-radius:10px}.receipt-avatar img{object-fit:cover}.receipt-avatar span{background:#c5e9b3;color:#18573b;line-height:58px;text-align:center;font-size:30px}.receipt-copy{display:table-cell;vertical-align:middle;line-height:1.22;overflow-wrap:break-word}.receipt-copy strong,.receipt-copy span,.receipt-copy small{display:block;letter-spacing:0;color:inherit}.receipt-copy strong{font-size:17px}.receipt-copy span{font-size:20px;font-weight:bold}.receipt-copy small{font-size:12px;font-weight:normal}
 </style>
 </head>
 <body>
 <header><button type="button" id="legacyLogo" aria-label="Tatame — Visão geral" disabled><strong>TATAME</strong></button><span>Evolution Team · Presença</span></header>
 <main>
-<div id="notice" class="hide" role="status" aria-live="polite"></div>
+<div id="notice" class="hide" role="status" aria-live="polite"><span id="noticeMessage"></span><div id="receipt" class="receipt" hidden><div class="receipt-avatar"><span id="receiptFallback" aria-hidden="true">✓</span><img id="receiptPhoto" alt="" hidden></div><div class="receipt-copy"><strong id="receiptTitle"></strong><span id="receiptName"></span><small id="receiptSession"></small></div></div></div>
 <section id="loading"><h1>Verificando acesso...</h1><p>Conecte o iPad à internet.</p><button id="retry" class="hide">Tentar novamente</button><p>Se continuar nesta tela, confirme que o JavaScript está ativado no Safari.</p></section>
 <section id="auth" class="hide">
 <small>ACESSO DO PROFESSOR</small><h1>Ativar terminal</h1><p>Informe a senha exclusiva do terminal para liberar o registro por CPF. A ativação encerra o acesso administrativo neste navegador.</p>
@@ -37,5 +38,5 @@ header #legacyLogo{padding:0;margin:0;background:transparent;color:inherit;borde
 <section id="adminPanel" class="hide"><small>EVOLUTION TEAM</small><h1>Área do professor</h1><nav class="admin-nav" id="adminNav"><button data-tab="overview">Visão geral</button><button data-tab="students">Alunos</button><button data-tab="attendance">Presenças e relatórios</button><button data-tab="data">Importação e exportação</button></nav><div class="admin-actions"><button id="adminRefresh">Atualizar base</button><button id="adminExit">Sair · terminal</button></div><div id="adminContent"></div></section>
 <p class="foot">Versão para iPad antigo · <a href="/">Sistema completo</a></p>
 </main>
-<script src="/legacy-touch.js?v=1"></script><script src="/legacy-face.js?v=6"></script><script src="/legacy.js?v=8"></script><script src="/legacy-admin.js?v=6"></script>
+<script src="/legacy-touch.js?v=1"></script><script src="/legacy-face.js?v=6"></script><script src="/legacy.js?v=9"></script><script src="/legacy-admin.js?v=6"></script>
 </body></html>

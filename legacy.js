@@ -10,12 +10,29 @@
   if(id!=='adminPanel')el('legacyLogo').disabled=true;
   main.className=id==='adminPanel'?'wide':id==='terminal'?'terminal-mode':'';
  }
+ function clearReceipt(){
+  if(el('receipt').hidden)return;
+  el('receipt').hidden=true;el('receiptPhoto').hidden=true;el('receiptPhoto').removeAttribute('src');
+  el('receiptTitle').textContent='';el('receiptName').textContent='';el('receiptSession').textContent='';
+ }
  function notice(message,good){
   var n=el('notice'),style=message?(good?'good':''):'hide',value=message||'';
-  clearTimeout(successTimer);
+  clearTimeout(successTimer);clearReceipt();
   if(n.className!==style)n.className=style;
-  if(n.textContent!==value)n.textContent=value;
+  if(el('noticeMessage').textContent!==value)el('noticeMessage').textContent=value;
  }
+ function showReceipt(r){
+  notice('');if(document.hidden)return;el('notice').className='good';
+  el('receiptTitle').textContent=r.duplicate?'Presença já registrada':'Presença confirmada!';
+  el('receiptName').textContent=r.firstName||'Aluno';
+  el('receiptSession').textContent=r.session||'';
+  var photo=r.photo,valid=typeof photo==='string'&&photo.length<=34000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(photo);
+  el('receiptFallback').hidden=valid;
+  if(valid){el('receiptPhoto').src=photo;el('receiptPhoto').hidden=false;}
+  el('receipt').hidden=false;
+  successTimer=setTimeout(function(){notice('');},5000);
+ }
+ el('receiptPhoto').onerror=function(){el('receiptPhoto').hidden=true;el('receiptPhoto').removeAttribute('src');el('receiptFallback').hidden=false;};
  function dots(){
   var value=entry.replace(/^(\d{3})(?=\d)/,'$1.').replace(/^(\d{3}\.\d{3})(?=\d)/,'$1.').replace(/^(\d{3}\.\d{3}\.\d{3})(?=\d)/,'$1-')||'Digite o CPF';
   if(el('dots').textContent!==value)el('dots').textContent=value;
@@ -56,11 +73,10 @@
  }
  function sendMark(cpf){
   clearTimeout(entryTimer);lock(true);notice('Registrando presença...');
-  request('mark','POST',{cpf:cpf},function(err,r,status){
+  request('mark','POST',{cpf:cpf,includePhoto:true},function(err,r,status){
    lock(false);
    if(err){if(status===401){reset();show('auth');}else if(status===404||status===400)reset();else restartEntryTimer();notice(err);return;}
-   reset();notice((r.duplicate?'Presença já registrada':'Presença confirmada!')+' · '+r.firstName+' · '+r.session,true);
-   successTimer=setTimeout(function(){notice('');},5000);
+   reset();showReceipt(r);
   });
  }
  function mark(){if(entry.length!==11){notice('Digite os 11 números do CPF.');return;}sendMark(entry);}
@@ -86,6 +102,7 @@
   if(busy||!window.confirm('Encerrar o terminal de presença?'))return;
   lock(true);request('logout','POST',{},function(err){lock(false);if(err){notice(err);return;}reset();notice('');show('auth');});
  };
+ document.addEventListener('visibilitychange',function(){if(document.hidden&&!el('receipt').hidden)notice('');});
  window.tatameFastTouch.install(document);
  dots();start();
 }());

@@ -20,7 +20,7 @@ self.addEventListener('fetch',event=>{
  if(!navigation&&!asset)return;
  event.respondWith((async()=>{
   try{const response=await timedNetwork(req);if(response.ok)return response}catch(e){}
-  const cache=await caches.open(CACHE),fallback=await cache.match(navigation?new URL('index.html',self.registration.scope).href:normalized.href);
+  const cache=await caches.open(CACHE),fallback=await cache.match(navigation?new URL(/\/legacy(?:\.html)?\/?$/.test(url.pathname)?'legacy.html':'index.html',self.registration.scope).href:normalized.href);
   return fallback||new Response('Tatame indisponível offline neste aparelho.',{status:503});
  })());
 });

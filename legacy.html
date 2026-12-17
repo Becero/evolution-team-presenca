@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tatame | Terminal antigo</title>
+<style>
+*{-webkit-box-sizing:border-box;box-sizing:border-box}body{margin:0;background:#f0f4f0;color:#163e35;font:18px Arial,sans-serif}header{background:#fff;padding:22px 5%;border-bottom:1px solid #d9e4db}header strong{font-size:24px;letter-spacing:4px}header span{float:right;font-size:14px;padding-top:5px}main{max-width:520px;margin:30px auto;padding:0 16px}section{background:#fff;border:1px solid #d9e4db;border-radius:20px;padding:25px;text-align:center;box-shadow:0 6px 22px rgba(22,62,53,.07)}h1{font-size:30px;margin:8px 0 14px}p{line-height:1.5;color:#526b63;margin:12px 0}small{color:#527268;letter-spacing:2px;font-weight:bold}label{display:block;text-align:left;font-size:15px;font-weight:bold;margin:12px 0}input{display:block;width:100%;margin-top:6px;border:1px solid #bccdc7;background:#fff;padding:15px;border-radius:9px;font:18px Arial,sans-serif;color:#163e35}button{border:0;border-radius:10px;padding:16px;background:#e2ece5;color:#163e35;font:bold 18px Arial,sans-serif;cursor:pointer;-webkit-appearance:none}button:disabled{opacity:.55}.primary{background:#164d40;color:white;width:100%;margin-top:8px}#pad{font-size:0;margin:12px -3px}#pad button{width:30%;margin:5px 1.5%;font-size:26px;height:58px}.confirm{background:#c8ec81}#dots{font-size:24px;letter-spacing:5px;min-height:34px;margin:12px 0}#notice{padding:14px;background:#fff0d6;color:#783b12;border-radius:10px;margin:0 0 14px;font-weight:bold;line-height:1.4}#notice.good{background:#def2d8;color:#18573b}.hide{display:none!important}.foot{font-size:14px;text-align:center}#exit{font-size:14px;margin-top:18px}a{color:#164d40} @media(max-width:400px){header span{float:none;display:block;margin-top:5px}main{margin:14px auto}section{padding:17px}h1{font-size:25px}}
+</style>
+</head>
+<body>
+<header><strong>TATAME</strong><span>Evolution Team · Terminal CPF</span></header>
+<main>
+<div id="notice" class="hide" role="status" aria-live="polite"></div>
+<section id="loading"><h1>Verificando acesso...</h1><p>Conecte o iPad à internet.</p><button id="retry" class="hide">Tentar novamente</button><p>Se continuar nesta tela, confirme que o JavaScript está ativado no Safari.</p></section>
+<section id="auth" class="hide">
+<small>ACESSO DO PROFESSOR</small><h1>Ativar terminal</h1><p>Entre para liberar o registro de presença por CPF.</p>
+<form id="loginForm" autocomplete="off"><label>Usuário<input id="user" type="text" autocapitalize="none" autocorrect="off" autocomplete="off"></label><label>Senha<input id="password" type="password" autocomplete="off"></label><button id="loginBtn" class="primary" type="submit">Ativar terminal</button></form>
+</section>
+<section id="terminal" class="hide">
+<small>CHECK-IN · JIU-JÍTSU</small><h1>Marque sua presença</h1><p>Digite os 11 números do CPF.</p>
+<div id="dots" aria-label="CPF informado"></div>
+<div id="pad"><button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button><button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button><button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button><button data-key="del" aria-label="Apagar">⌫</button><button data-key="0">0</button><button data-key="ok" class="confirm">OK</button></div>
+<button id="clear">Limpar CPF</button><button id="exit">Encerrar terminal</button>
+<p class="foot">Este terminal precisa de internet. Aguarde a confirmação antes de sair.</p>
+</section>
+<p class="foot">Versão para iPad antigo · <a href="/">Sistema completo</a></p>
+</main>
+<script src="/legacy.js?v=1"></script>
+</body></html>

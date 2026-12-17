@@ -6,7 +6,13 @@ import {onRequestGet as teachersGet,onRequestPost as teachersPost} from "../func
 import {onRequestPost as students} from "../functions/api/auth/students.js";
 import {onRequestPost as studentLogin} from "../functions/api/auth/student-login.js";
 import {bad} from "../functions/_lib/auth.js";
+import * as legacy from "../functions/api/legacy.js";
 const routes={
+ "/api/legacy/setup":{POST:legacy.setup},
+ "/api/legacy/login":{POST:legacy.login},
+ "/api/legacy/me":{GET:legacy.me},
+ "/api/legacy/logout":{POST:legacy.logout},
+ "/api/legacy/mark":{POST:legacy.mark},
  "/api/base":{GET:base,PUT:base},
  "/api/auth/login":{POST:login},
  "/api/auth/logout":{POST:logout},

@@ -22,9 +22,7 @@ function validEnvelope(text){
    &&Object.keys(o).every(k=>["salt","iv","data"].includes(k));
  }catch{return false}
 }
-export async function onRequest({request,env}){
- const auth=await requireTeacher(request,env);if(auth.error)return auth.error;
- if(request.method==="GET"){
+export async function readSnapshot(env){
   // A single D1 batch reads the pointer and chunks from one transaction.
   const [head,parts]=await env.DB.batch([
    env.DB.prepare("SELECT revision FROM central_head WHERE id=1"),
@@ -34,13 +32,10 @@ export async function onRequest({request,env}){
   if(revision==="new")return response({revision:null,envelope:null});
   if(!revision||!parts.results.length||parts.results.some(p=>p.revision!==revision))return bad("Base central inconsistente. Preserve o backup e contate o administrador.",503);
   return response({revision,envelope:parts.results.map(p=>p.payload).join("")});
- }
- if(request.method!=="PUT")return bad("Método não permitido.",405);
- if(!originOK(request)||request.headers.get("X-Tatame-Request")!=="central-v1")return bad("Origem da solicitação não autorizada.",403);
- const current=request.headers.get("X-Tatame-Revision");
+}
+export async function writeSnapshot(env,text,current){
  if(current!=="new"&&!/^[0-9a-f]{32}$/i.test(current||""))return bad("Versão inválida.",400);
- const text=await boundedText(request);
- if(text===null)return bad("A base excedeu o limite de 12 MB.",413);
+ if(text===null||text.length>MAX)return bad("A base excedeu o limite de 12 MB.",413);
  if(!validEnvelope(text))return bad("O armazenamento só aceita uma base criptografada.",400);
  const revision=crypto.randomUUID().replace(/-/g,"");
  const statements=[
@@ -54,4 +49,12 @@ export async function onRequest({request,env}){
  const result=await env.DB.batch(statements);
  if(result[0].meta.changes!==1)return bad("Outro dispositivo atualizou a base. Sincronize e tente novamente.",409);
  return response({revision});
+}
+
+export async function onRequest({request,env}){
+ const auth=await requireTeacher(request,env);if(auth.error)return auth.error;
+ if(request.method==="GET")return readSnapshot(env);
+ if(request.method!=="PUT")return bad("Método não permitido.",405);
+ if(!originOK(request)||request.headers.get("X-Tatame-Request")!=="central-v1")return bad("Origem da solicitação não autorizada.",403);
+ return writeSnapshot(env,await boundedText(request),request.headers.get("X-Tatame-Revision"));
 }

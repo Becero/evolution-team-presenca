@@ -18,15 +18,15 @@ export async function body(request){
  const bytes=new Uint8Array(n);let i=0;for(const c of chunks){bytes.set(c,i);i+=c.byteLength}
  return JSON.parse(new TextDecoder().decode(bytes))}catch{return null}
 }
-export async function throttle(request,env,scope){
+export async function throttle(request,env,scope,limit=10){
  const windowNo=Math.floor(Date.now()/900000);
  const bucket=await digest(scope+"|"+(request.headers.get("CF-Connecting-IP")||"unknown"));
  const result=await env.DB.batch([
   env.DB.prepare("DELETE FROM auth_attempts WHERE window_no < ?").bind(windowNo-1),
-  env.DB.prepare("INSERT INTO auth_attempts(scope,bucket,window_no,count) VALUES(?,?,?,1) ON CONFLICT(scope,bucket,window_no) DO UPDATE SET count=count+1 WHERE count<11").bind(scope,bucket,windowNo),
+  env.DB.prepare("INSERT INTO auth_attempts(scope,bucket,window_no,count) VALUES(?,?,?,1) ON CONFLICT(scope,bucket,window_no) DO UPDATE SET count=count+1 WHERE count<?").bind(scope,bucket,windowNo,limit+1),
   env.DB.prepare("SELECT count FROM auth_attempts WHERE scope=? AND bucket=? AND window_no=?").bind(scope,bucket,windowNo)
  ]);
- return (result[2].results[0]?.count||0)<=10;
+ return (result[2].results[0]?.count||0)<=limit;
 }
 export function originOK(request){const origin=request.headers.get("Origin");return !!origin&&origin===new URL(request.url).origin}
 // The hosted Workers runtime caps PBKDF2 at 100,000 iterations.

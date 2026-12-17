@@ -315,3 +315,15 @@ function githubLanding(){
  view('legacy','<section class="center"><h1>O Tatame agora é compartilhado</h1><p>Encontramos dados antigos neste navegador. Exporte o backup protegido antes de abrir o sistema central e importe-o no painel do professor.</p>'+button('Exportar backup antigo','exportLegacy()','go')+'<a class="go" href="'+siteURL+'">Abrir Tatame central</a></section>');return true
 }
 function exportLegacy(){const local=protectedLocal();if(local)download(local,'tatame-base-antiga-'+date()+'.json')}
+
+function prepareLegacyTerminal(){return run(async()=>{
+ if(!cloudReady||!cloudVaultKey||!salt)throw Error("Atualize a base antes de ativar.");
+ // Derive the existing key without changing or re-encrypting the snapshot.
+ const material=await crypto.subtle.importKey("raw",bytes(cloudVaultKey),"PBKDF2",false,["deriveBits"]);
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:new Uint8Array(salt),iterations:210000,hash:"SHA-256"},material,256);
+ const encoded=packCipher(bits).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+ const r=await timedFetch("/api/legacy/setup",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","X-Tatame-Legacy":"1"},body:JSON.stringify({key:encoded})});
+ const result=await r.json();
+ if(!r.ok)throw Error(result.error||"Não foi possível ativar o terminal antigo.");
+ msg("Terminal antigo ativado. Abra o endereço /legacy.html no iPad e entre com o usuário e senha do professor.");
+})}

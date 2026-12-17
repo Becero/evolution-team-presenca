@@ -27,7 +27,7 @@ try{
  const second=await run(login,request('/api/auth/login','POST',input));assert.equal(second.status,200);const session2=second.headers.get('Set-Cookie').split(';')[0];
  const payload=JSON.stringify({salt:Array(16).fill(0),iv:Array(12).fill(0),data:'YWJj'.repeat(600000)+'YWJjZA=='});
  const write=(cookie,revision,origin='https://example.test',body=payload)=>run(base,request('/api/base','PUT',body,{Cookie:cookie,Origin:origin,'X-Tatame-Request':'central-v1','X-Tatame-Revision':revision}));
- assert.equal((await write(session,'new','https://evil.test')).status,403);
+ assert.equal((await write(session,'new','https://evil.test','{}')).status,403);
  const first=await write(session,'new'); assert.equal(first.status,200);const rev=(await first.json()).revision;
  assert.equal((await write(session2,'new')).status,409);
  const read=await run(base,request('/api/base','GET',undefined,{Cookie:session2}));const data=await read.json();assert.equal(data.revision,rev);assert.equal(data.envelope,payload);

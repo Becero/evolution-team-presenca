@@ -9,7 +9,7 @@ import {onRequestPost as logout} from './functions/api/auth/logout.js';
 const mf=new Miniflare({modules:true,scriptPath:new URL('./cloudflare/worker.mjs',import.meta.url).pathname,modulesRules:[{type:'ESModule',include:['**/*.js','**/*.mjs']}],bindings:{TATAME_VAULT_KEY:'synthetic-vault-key-for-test-only-123456789012345'},compatibilityDate:'2026-05-22',d1Databases:['DB']});
 try{
  const env={DB:await mf.getD1Database('DB')};
- for(const file of ['0001_auth.sql','0002_central.sql'])await env.DB.batch((await readFile(new URL('./migrations/'+file,import.meta.url),'utf8')).split(';').map(s=>s.trim()).filter(Boolean).map(s=>env.DB.prepare(s)));
+ for(const file of ['0001_auth.sql','0002_central.sql','0003_legacy_terminal.sql','0004_enrollment.sql','0005_audit.sql'])await env.DB.batch((await readFile(new URL('./migrations/'+file,import.meta.url),'utf8')).split(';').map(s=>s.trim()).filter(Boolean).map(s=>env.DB.prepare(s)));
  const request=(path,method='GET',body,headers={})=>new Request('https://example.test'+path,{method,headers:{Origin:'https://example.test',...headers},...(body===undefined?{}:{body:typeof body==='string'?body:JSON.stringify(body)})});
  const run=async (handler,r)=>mf.dispatchFetch(r.url,{method:r.method,headers:Object.fromEntries(r.headers),...(r.body?{body:await r.text()}:{})});
  assert.equal((await run(base,request('/api/base'))).status,401); console.log('PASS API sem sessão bloqueada');

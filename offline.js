@@ -98,12 +98,14 @@ function prepareOfflineTerminal(){return run(async()=>{
  const auth=await authJSON('/api/auth/me');if(!auth.authenticated)throw Error('Entre novamente como professor para autorizar o modo offline.');
  const current=await readCentral(),data=await decryptSnapshot(current.envelope,key);adoptCloud(current.envelope,current.revision,data);
  const reopen=await prepareOfflineShell();await cacheOfflineRoster(data,reopen,true);await loadOfflinePending();
+ await auditClient('offline_ativado');
  msg(reopen?'Pronto! Este aparelho pode reabrir o terminal offline. Abra o terminal e mantenha os dados do navegador.':'Modo offline preparado para a tela aberta. Este navegador não conseguiu preparar a reabertura sem internet.');
 })}
 function disableOfflineTerminal(){return run(async()=>{
  if(!cloudReady||!panelModes.includes(mode))return;
  if(!confirm('Desativar o modo offline neste aparelho? As presenças pendentes serão mantidas até sincronizar.'))return;
  await offlineStore('meta','readwrite',s=>s.delete('roster'));offlinePrepared=false;offlineReopen=false;offlineCacheAt=0;offlineExpiresAt=0;offlineCacheRevision=null;
+ await auditClient('offline_desativado');
  msg('Modo offline desativado neste aparelho. Presenças pendentes preservadas.');
 })}
 async function reopenOfflineTerminal(state){

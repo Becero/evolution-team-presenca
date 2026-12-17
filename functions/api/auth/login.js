@@ -1,4 +1,5 @@
 import {throttle,bad,body,originOK,response,verifyPassword,protectPasswordHash,username,newSession,cookie} from "../../_lib/auth.js";
+import {recordAudit} from "../../_lib/audit.js";
 export async function onRequestPost({request,env}){
  if(!originOK(request))return bad("Origem não autorizada.",403);
  if(!await throttle(request,env,"teacher"))return bad("Muitas tentativas. Aguarde 15 minutos.",429);
@@ -12,5 +13,6 @@ export async function onRequestPost({request,env}){
   if(result.meta.changes!==1)return bad("Acesso alterado. Tente novamente.",409);
  }
  const token=await newSession(env,row.id);
+ await recordAudit(env,row.username,input?.destination==="terminal"?"terminal_moderno_ativado":"login_professor");
  return response({ok:true,user:{username:row.username,displayName:row.display_name,role:row.role}},200,{"Set-Cookie":cookie(token)});
 }

@@ -1,4 +1,5 @@
 import {bad,originOK,response,requireTeacher} from "../_lib/auth.js";
+import {auditEntry,auditStatement,baseActions} from "../_lib/audit.js";
 const MAX=12*1024*1024, CHUNK=1024*1024;
 async function boundedText(request){
  const size=Number(request.headers.get("Content-Length")||0);
@@ -33,7 +34,7 @@ export async function readSnapshot(env){
   if(!revision||!parts.results.length||parts.results.some(p=>p.revision!==revision))return bad("Base central inconsistente. Preserve o backup e contate o administrador.",503);
   return response({revision,envelope:parts.results.map(p=>p.payload).join("")});
 }
-export async function writeSnapshot(env,text,current,invite=null){
+export async function writeSnapshot(env,text,current,invite=null,events=[]){
  if(current!=="new"&&!/^[0-9a-f]{32}$/i.test(current||""))return bad("Versão inválida.",400);
  if(text===null||text.length>MAX)return bad("A base excedeu o limite de 12 MB.",413);
  if(!validEnvelope(text))return bad("O armazenamento só aceita uma base criptografada.",400);
@@ -46,6 +47,7 @@ export async function writeSnapshot(env,text,current,invite=null){
   statements.push(env.DB.prepare("INSERT INTO central_parts(part_no,revision,payload) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM central_head WHERE id=1 AND revision=?)").bind(index,revision,text.slice(offset,offset+CHUNK),revision))
  }
  if(invite)statements.push(env.DB.prepare("UPDATE enrollment_invites SET consumed_at=unixepoch() WHERE student_id=? AND token_hash=? AND EXISTS (SELECT 1 FROM central_head WHERE id=1 AND revision=?)").bind(invite.studentId,invite.tokenHash,revision));
+ for(const event of events)statements.push(auditStatement(env,event,revision));
  // D1 batch is transactional: a failed condition performs no writes to the snapshot.
  const result=await env.DB.batch(statements);
  if(result[0].meta.changes!==1)return bad("Outro dispositivo atualizou a base. Sincronize e tente novamente.",409);
@@ -57,5 +59,6 @@ export async function onRequest({request,env}){
  if(request.method==="GET")return readSnapshot(env);
  if(request.method!=="PUT")return bad("Método não permitido.",405);
  if(!originOK(request)||request.headers.get("X-Tatame-Request")!=="central-v1")return bad("Origem da solicitação não autorizada.",403);
- return writeSnapshot(env,await boundedText(request),request.headers.get("X-Tatame-Revision"));
+ const action=request.headers.get("X-Tatame-Action");
+ return writeSnapshot(env,await boundedText(request),request.headers.get("X-Tatame-Revision"),null,[auditEntry(auth.user.username,baseActions.has(action)?action:"base_atualizada")]);
 }

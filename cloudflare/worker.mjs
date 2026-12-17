@@ -9,7 +9,11 @@ import {bad} from "../functions/_lib/auth.js";
 import * as legacy from "../functions/api/legacy.js";
 import * as legacyAdmin from "../functions/api/legacy-admin.js";
 import * as enrollment from "../functions/api/enrollment.js";
+import * as audit from "../functions/api/audit.js";
 const routes={
+ "/api/audit/list":{POST:audit.list},
+ "/api/audit/event":{POST:audit.event},
+ "/api/legacy/admin/audit":{POST:legacyAdmin.auditEvent},
  "/api/enrollment/admin/list":{POST:enrollment.list},
  "/api/enrollment/admin/create":{POST:enrollment.create},
  "/api/enrollment/admin/revoke":{POST:enrollment.revoke},

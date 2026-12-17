@@ -7,7 +7,7 @@ const mf=new Miniflare({modules:true,scriptPath:new URL('./cloudflare/worker.mjs
 const enc=new TextEncoder(),dec=new TextDecoder();
 try{
  const db=await mf.getD1Database('DB');
- for(const f of ['0001_auth.sql','0002_central.sql','0003_legacy_terminal.sql','0004_enrollment.sql'])await db.batch((await readFile('migrations/'+f,'utf8')).split(';').map(s=>s.trim()).filter(Boolean).map(s=>db.prepare(s)));
+ for(const f of ['0001_auth.sql','0002_central.sql','0003_legacy_terminal.sql','0004_enrollment.sql','0005_audit.sql'])await db.batch((await readFile('migrations/'+f,'utf8')).split(';').map(s=>s.trim()).filter(Boolean).map(s=>db.prepare(s)));
  const input={username:'testadmin',password:'T3st!123'};
  await db.prepare(await initialAdminSQL(input.username,'Test Admin',input.password)).run();
  const call=(path,method='POST',data,headers={})=>mf.dispatchFetch('https://example.test'+path,{method,headers:{Origin:'https://example.test','Content-Type':'application/json','X-Tatame-Legacy':'1','X-Tatame-Enrollment':'1',...headers},...(data===undefined?{}:{body:JSON.stringify(data)})});
@@ -51,5 +51,22 @@ try{
  assert.deepEqual((await baseNow()).people[1].face,base.people[1].face);
  const cToken=await invite('c');assert.equal((await e('admin/revoke',{id:'c'},auth)).status,200);assert.equal((await e('open',{token:cToken})).status,410);
  const expired=await invite('c');await db.prepare('UPDATE enrollment_invites SET expires_at=unixepoch()-1 WHERE student_id=?').bind('c').run();assert.equal((await e('open',{token:expired})).status,410);
+ const auditHeaders={...auth,'X-Tatame-Audit':'1'};
+ assert.equal((await call('/api/audit/list','POST',{}, {'X-Tatame-Audit':'1'})).status,401);
+ assert.equal((await call('/api/audit/list','POST',{}, {...auditHeaders,Origin:'https://evil.test'})).status,403);
+ const badAdmin=await call('/api/auth/teachers','POST',{username:'Admin',displayName:'Admin',password:'Admin',role:'admin'},auth);assert.equal(badAdmin.status,400);
+ const newAdmin=await call('/api/auth/teachers','POST',{username:'Admin',displayName:'Admin',password:'SafeT3st-87',role:'admin'},auth);assert.equal(newAdmin.status,201);assert.equal((await newAdmin.json()).teacher.role,'admin');
+ const other=await call('/api/auth/login','POST',{username:'Admin',password:'SafeT3st-87',destination:'terminal'});assert.equal(other.status,200);
+ const otherAuth={Cookie:other.headers.get('Set-Cookie').split(';')[0],'X-Tatame-Audit':'1'};
+ const users=await (await call('/api/auth/teachers','GET',undefined,otherAuth)).json();assert.equal(users.teachers.length,2);assert(users.teachers.some(r=>r.username==='testadmin'&&r.role==='admin'));
+ assert.equal((await call('/api/audit/event','POST',{action:'relatorio_exportado',detail:'2026-05',actor:'fake'},otherAuth)).status,200);
+ assert.equal((await call('/api/audit/event','POST',{action:'relatorio_exportado',detail:'CPF 12345678909'},otherAuth)).status,400);
+ const audit=await (await call('/api/audit/list','POST',{},otherAuth)).json();
+ assert(audit.rows.some(x=>x.action==='usuario_criado'&&x.actor==='testadmin'&&x.subject==='admin'));
+ assert(audit.rows.some(x=>x.action==='terminal_moderno_ativado'&&x.actor==='admin'));
+ assert(audit.rows.some(x=>x.action==='relatorio_exportado'&&x.actor==='admin'&&x.detail==='2026-05'));
+ assert.equal(audit.rows.filter(x=>x.action==='cadastro_por_convite'&&x.subject==='a').length,1);
+ assert(!JSON.stringify(audit.rows).includes('52998224725'));assert(!JSON.stringify(audit.rows).includes(token));assert(!JSON.stringify(audit.rows).includes('SafeT3st-87'));assert(audit.rows.every(x=>Number.isInteger(x.occurred_at)));
+ console.log('PASS audit: separate administrator, secure minimum password, real actor and server date, invitation audit atomic, report event, access restrictions, no sensitive payload');
  console.log('PASS invitations: admin authentication, origin, token hashing, private name only, reissue, one-time concurrent update, CPF/face collision, consent, preserved records, photo-only, revocation, expiry');
 }finally{await mf.dispose();}

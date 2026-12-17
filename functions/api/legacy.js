@@ -1,6 +1,7 @@
 import {bad,body,response,requireTeacher,throttle,username,verifyPassword,protectPasswordHash,digest,b64,unb64,random} from "../_lib/auth.js";
 import {readSnapshot,writeSnapshot} from "./base.js";
 import {normalizeAttendance,sessionAt,attendanceLabel} from "../_lib/attendance.js";
+import {recordAudit} from "../_lib/audit.js";
 const enc=new TextEncoder(),dec=new TextDecoder(),COOKIE="et_legacy";
 export function sameOrigin(request){
  const origin=request.headers.get("Origin");
@@ -58,6 +59,7 @@ export async function setup({request,env}){
  try{await decrypt(current.envelope,await importKey(raw))}catch(e){return bad("A base mudou. Atualize o painel e tente novamente.",409)}
  const iv=random(12),wrapped=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(salt)},await wrapKey(env),raw);
  await env.DB.prepare("INSERT INTO legacy_terminal_key(id,salt,iv,wrapped_key) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET salt=excluded.salt,iv=excluded.iv,wrapped_key=excluded.wrapped_key").bind(salt,b64(iv),b64(wrapped)).run();
+ await recordAudit(env,auth.user.username,"terminal_antigo_configurado");
  return response({ok:true});
 }
 export async function login({request,env}){
@@ -77,6 +79,7 @@ export async function login({request,env}){
  const t=b64(random(32));
  // Domain separation: even a copied legacy token is not accepted by the admin API.
  await env.DB.prepare("INSERT INTO sessions(token_hash,teacher_id,expires_at) VALUES(?,?,unixepoch()+28800)").bind(await scopedHash(t),row.id).run();
+ await recordAudit(env,user,"terminal_antigo_ativado");
  return response({ok:true},200,{"Set-Cookie":cookie(t)});
 }
 export async function me({request,env}){return response({authenticated:!!await terminalSession(request,env)})}

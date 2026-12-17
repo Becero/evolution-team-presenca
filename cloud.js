@@ -9,9 +9,9 @@ async function timedFetch(path,options){
  catch(e){const err=Error('Sem conexão com o serviço. Verifique a internet.');err.network=true;throw err}
  finally{clearTimeout(timer)}
 }
-async function apiBase(method,envelope,revision){
+async function apiBase(method,envelope,revision,action){
  const options={method,credentials:'same-origin',cache:'no-store',headers:{'X-Tatame-Request':'central-v1'}};
- if(method==='PUT'){options.headers['Content-Type']='application/json';options.headers['X-Tatame-Revision']=revision||'new';options.body=envelope}
+ if(method==='PUT'){options.headers['Content-Type']='application/json';options.headers['X-Tatame-Revision']=revision||'new';if(action)options.headers['X-Tatame-Action']=action;options.body=envelope}
  let r;
  r=await timedFetch('/api/base',options);
  let result;try{result=await r.json()}catch(e){const err=Error('Não foi possível acessar a base central.');err.status=r.status;throw err}
@@ -146,14 +146,25 @@ function mergeChanges(base,next,remote){
  for(const l of nextMarks)if(!oldLogs.has(markKey(l))&&!logSet.has(markKey(l))){if(!people.some(p=>p.id===l.id))throw Error('Aluno removido em outro aparelho. Atualize o painel antes de registrar.');logSet.add(markKey(l));logs.push(l)}
  return {people,logs:normalizeAttendance(logs)}
 }
+function auditBaseAction(previous,next){
+ const before=new Map(previous.people.map(p=>[p.id,p])),after=new Map(next.people.map(p=>[p.id,p]));
+ let created=0,removed=0,edited=0;for(const [id,p] of after){const old=before.get(id);if(!old)created++;else if(old!==p&&JSON.stringify(old)!==JSON.stringify(p))edited++;}for(const id of before.keys())if(!after.has(id))removed++;
+ if(created+removed+edited>1)return "cadastros_atualizados";
+ if(created)return "cadastro_criado";if(removed)return "cadastro_excluido";if(edited)return "cadastro_editado";return "presencas_atualizadas";
+}
+async function auditClient(action,detail=""){
+ if(demoMode||!cloudReady)return;
+ const result=await timedFetch("/api/audit/event",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","X-Tatame-Audit":"1"},body:JSON.stringify({action,detail})});
+ if(!result.ok)throw Error("Não foi possível registrar a auditoria. Confira a conexão.");
+}
 async function saveCentral(next){
  if(!cloudReady)throw Error('Abra a base central antes de salvar.');
- const base=db,originalRevision=cloudRevision;
+ const base=db,originalRevision=cloudRevision,action=auditBaseAction(db,next);
  let target=Object.assign({},next,{logs:normalizeAttendance(next.logs)}),revision=originalRevision;
  for(let attempt=0;attempt<4;attempt++){
   const envelope=await encryptSnapshot(target,key,salt);
   try{
-   const result=await apiBase('PUT',envelope,revision);
+   const result=await apiBase('PUT',envelope,revision,action);
    adoptCloud(envelope,result.revision,target);return
   }catch(e){
    if(e.status!==409){cloudStatus('Falha na sincronização · registro não confirmado');throw e}
@@ -177,7 +188,7 @@ async function teacherLogin(destination="admin"){
  return run(async()=>{
   const username=$("teacherUser").value.trim(),password=$("teacherPassword").value;
   if(!username||!password)return msg("Informe usuário e senha.");
-  await authJSON("/api/auth/login","POST",{username,password});
+  await authJSON("/api/auth/login","POST",{username,password,destination});
   await cloudLogin(true,destination);
  })
 }

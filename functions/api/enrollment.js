@@ -1,6 +1,7 @@
 import {bad,body,response,requireTeacher,originOK,throttle,digest,b64,random} from "../_lib/auth.js";
 import {snapshot,storedKey,decrypt,encrypt,validDescriptor,faceDistance} from "./legacy.js";
 import {writeSnapshot} from "./base.js";
+import {auditEntry,recordAudit} from "../_lib/audit.js";
 const TTL=7*86400;
 const digits=v=>String(v||"").replace(/\D/g,"");
 function validCPF(s){
@@ -44,17 +45,21 @@ export async function list({request,env}){
 }
 export async function create({request,env}){
  const err=await admin(request,env);if(err)return err;
+ const auth=await requireTeacher(request,env,"admin");if(auth.error)return auth.error;
  const input=await body(request);if(typeof input?.id!=="string"||input.id.length>128)return bad("Aluno inválido.");
  const current=await currentBase(env);if(current.error)return current.error;
  const p=current.data.people.find(p=>p.id===input.id);if(!p)return bad("Aluno não encontrado.",404);
  const token=b64(random(32)),hash=await tokenHash(token),expiresAt=Math.floor(Date.now()/1000)+TTL;
  await env.DB.prepare("INSERT INTO enrollment_invites(student_id,token_hash,profile_hash,expires_at,consumed_at) VALUES(?,?,?,?,NULL) ON CONFLICT(student_id) DO UPDATE SET token_hash=excluded.token_hash,profile_hash=excluded.profile_hash,expires_at=excluded.expires_at,consumed_at=NULL").bind(p.id,hash,await fingerprint(env,p),expiresAt).run();
+ await recordAudit(env,auth.user.username,"convite_criado",p.id);
  return response({token,expiresAt});
 }
 export async function revoke({request,env}){
  const err=await admin(request,env);if(err)return err;
+ const auth=await requireTeacher(request,env,"admin");if(auth.error)return auth.error;
  const input=await body(request);if(typeof input?.id!=="string"||input.id.length>128)return bad("Aluno inválido.");
  await env.DB.prepare("UPDATE enrollment_invites SET expires_at=0 WHERE student_id=? AND consumed_at IS NULL").bind(input.id).run();
+ await recordAudit(env,auth.user.username,"convite_cancelado",input.id);
  return response({ok:true});
 }
 async function publicInput(request,env,limit){
@@ -95,7 +100,7 @@ export async function submit({request,env}){
   const next={...p,cpf,photo:input.photo};
   if(facial){next.face=input.face;next.faceConsentAt=new Date().toISOString();}
   current.data.people[index]=next;
-  const result=await writeSnapshot(env,await encrypt(current.data,current.key,current.envelope.salt),current.revision,{studentId:p.id,tokenHash:hash});
+  const result=await writeSnapshot(env,await encrypt(current.data,current.key,current.envelope.salt),current.revision,{studentId:p.id,tokenHash:hash},[auditEntry("Aluno via convite","cadastro_por_convite",p.id,facial?"CPF, foto e facial":"CPF e foto")]);
   if(result.status===409)continue;
   if(!result.ok)return result;
   return response({ok:true});

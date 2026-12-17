@@ -71,7 +71,7 @@ function openAuthorizedView(destination,state){
 }
 function toggleMobileMenu(){mobileMenuOpen=!mobileMenuOpen;const sidebar=$('panelSidebar'),toggle=$('mobileMenuToggle');if(sidebar)sidebar.classList.toggle('mobile-open',mobileMenuOpen);if(toggle)toggle.setAttribute('aria-expanded',String(mobileMenuOpen))}
 function goLogoHome(){if(!cloudReady||demoMode||!db||!panelModes.includes(mode)||busy)return;if(adminPage==="overview"&&mode==="admin")return; navigateAdmin("overview")}
-function navigateAdmin(page){if(busy)return;if(mode==='studentForm'&&!confirm('Sair da ficha sem salvar as alterações?'))return;if(adminPages[page]){mobileMenuOpen=false;admin(page)}}
+function navigateAdmin(page){if(busy)return;if(mode==='studentForm'&&!confirm('Sair da ficha sem salvar as alterações?'))return;if(adminPages[page]){mobileMenuOpen=false;admin(page);if(page==='reports')auditClient('relatorio_consultado',month).catch(e=>msg(e.message));}}
 function panelHeading(title,subtitle,actions=''){return '<div class="panel-heading"><div><h1>'+title+'</h1>'+(subtitle?'<p>'+subtitle+'</p>':'')+'</div><div class="panel-actions">'+actions+'</div></div>'}
 function stat(label,value,detail=''){return '<div class="panel-stat"><span>'+label+'</span><strong>'+value+'</strong>'+(detail?'<small>'+detail+'</small>':'')+'</div>'}
 function mobileRows(headers,rows){return rows.replace(/<tr>([\s\S]*?)<\/tr>/g,(row,cells)=>{let i=0;return '<tr>'+cells.replace(/<td(?=[\s>])([^>]*)>/g,(tag,attrs)=>{const label=headers[i++]||'';return /\bcolspan=/.test(attrs)?tag:'<td'+attrs+' data-label="'+esc(label).replace(/"/g,'&quot;')+'">'})+'</tr>'})}
@@ -171,7 +171,7 @@ function reportsContent(){
 }
 function dataContent(){
  return panelHeading('Importação e exportação','Gerencie os arquivos e backups da base central.')+
- '<div class="panel-data-grid"><section><h2>Modo offline neste aparelho</h2><p>Autorize um aparelho da academia para registrar mesmo sem internet. A cópia de identificação fica criptografada neste dispositivo e a autorização vale por até 7 dias desde a última sincronização online.</p>'+button('Preparar uso offline','prepareOfflineTerminal()','go')+button('Desativar modo offline','disableOfflineTerminal()')+'</section><section><h2>iPad antigo (iOS 9)</h2><p>Ative uma vez para usar o terminal por CPF, além do painel do professor em aparelhos antigos. Somente o administrador pode ativar.</p>'+button('Ativar terminal antigo','prepareLegacyTerminal()','go')+'<a href="legacy.html" target="_blank" rel="noopener">Abrir terminal antigo</a></section><section><h2>Importar alunos</h2><p>Adicione alunos de um arquivo Excel com revisão antes de confirmar.</p>'+button('Importar Excel','openImport()','go')+'</section><section><h2>Importar histórico de presenças</h2><p>Importe a frequência anterior de um relatório Excel com a aba Detalhe.</p>'+button('Importar presenças','openAttendanceImport()','go')+'</section><section><h2>Importar backup</h2><p>Combine registros de um backup protegido com a base atual.</p>'+button('Importar dados antigos','mergePage()')+'</section><section><h2>Exportar backup</h2><p>Baixe uma cópia criptografada dos cadastros e das presenças.</p>'+button('Baixar backup protegido','exportBackupPage()')+'</section><section><h2>Exportar relatórios</h2><p>Escolha o mês e baixe as presenças em CSV para abrir no Excel.</p>'+button('Abrir relatórios','navigateAdmin(\'reports\')')+'</section></div>'
+ '<div class="panel-data-grid"><section><h2>Usuários e auditoria</h2><p>Gerencie acessos administrativos e consulte o histórico de ações.</p><a href="auditoria.html">Abrir usuários e auditoria</a></section><section><h2>Modo offline neste aparelho</h2><p>Autorize um aparelho da academia para registrar mesmo sem internet. A cópia de identificação fica criptografada neste dispositivo e a autorização vale por até 7 dias desde a última sincronização online.</p>'+button('Preparar uso offline','prepareOfflineTerminal()','go')+button('Desativar modo offline','disableOfflineTerminal()')+'</section><section><h2>iPad antigo (iOS 9)</h2><p>Ative uma vez para usar o terminal por CPF, além do painel do professor em aparelhos antigos. Somente o administrador pode ativar.</p>'+button('Ativar terminal antigo','prepareLegacyTerminal()','go')+'<a href="legacy.html" target="_blank" rel="noopener">Abrir terminal antigo</a></section><section><h2>Importar alunos</h2><p>Adicione alunos de um arquivo Excel com revisão antes de confirmar.</p>'+button('Importar Excel','openImport()','go')+'</section><section><h2>Importar histórico de presenças</h2><p>Importe a frequência anterior de um relatório Excel com a aba Detalhe.</p>'+button('Importar presenças','openAttendanceImport()','go')+'</section><section><h2>Importar backup</h2><p>Combine registros de um backup protegido com a base atual.</p>'+button('Importar dados antigos','mergePage()')+'</section><section><h2>Exportar backup</h2><p>Baixe uma cópia criptografada dos cadastros e das presenças.</p>'+button('Baixar backup protegido','exportBackupPage()')+'</section><section><h2>Exportar relatórios</h2><p>Escolha o mês e baixe as presenças em CSV para abrir no Excel.</p>'+button('Abrir relatórios','navigateAdmin(\'reports\')')+'</section></div>'
 }
 function resetAdminFilters(){adminPage="overview";rosterQuery="";rosterPage=1;attendanceMonth="";attendanceStart="";attendanceEnd="";attendanceMethod="";attendanceSlot="";attendanceQuery="";attendancePage=1;attendancePageSize="15";month=date().slice(0,7)}
 function admin(page=adminPage){
@@ -185,7 +185,7 @@ function admin(page=adminPage){
  if(page==='attendance'){$('attendanceSearch').value=attendanceQuery;renderAttendance();if(attendanceFocused)$('attendanceSearch').focus()}
  timer=setTimeout(terminal,180000)
 }
-function changeMonth(s){if(/^\d{4}-\d{2}$/.test(s)){month=s;admin('reports')}}
+function changeMonth(s){if(/^\d{4}-\d{2}$/.test(s)){month=s;admin('reports');auditClient('relatorio_consultado',month).catch(e=>msg(e.message))}}
 function cpfField(){
  return '<label>CPF do aluno<input id="code" type="text" autocomplete="off" inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></label>'
 }
@@ -229,7 +229,8 @@ function removeData(i,all){
  })
 }
 function download(data,name){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:name.endsWith('csv')?'text/csv;charset=utf-8':'application/json'}));a.download=name;a.target='_blank';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
-function csv(){
+async function csv(){
+ try{await auditClient('relatorio_exportado',month);}catch(e){return msg(e.message);}
  const rows=[['ID/CPF','Nome','Presenças'],...monthlyReport().map(r=>[r.identifier,r.name,r.total])];
  download('\uFEFF'+rows.map(r=>r.map(s=>'"'+String(s).replace(/^([\s]*[=+@-])/,"'$1").replace(/"/g,'""')+'"').join(';')).join('\r\n'),'presenca-'+month+'.csv')
 }

@@ -2,6 +2,7 @@ import {bad,body,response,throttle,username,verifyPassword,protectPasswordHash,d
 import {sameOrigin,snapshot,storedKey,decrypt,encrypt,clock,validDescriptor,faceDistance} from "./legacy.js";
 import {writeSnapshot} from "./base.js";
 import {normalizeAttendance,attendanceLabel,rawAttendance} from "../_lib/attendance.js";
+import {auditEntry,recordAudit,clientAudit} from "../_lib/audit.js";
 const cookieName="et_legacy_admin",ttl=900;
 export const belts=['Branca','Cinza e branca','Cinza','Cinza e preta','Amarela e branca','Amarela','Amarela e preta','Laranja e branca','Laranja','Laranja e preta','Verde e branca','Verde','Verde e preta','Azul','Roxa','Marrom','Preta','Vermelha e preta','Vermelha e branca','Vermelha'];
 const fields={name:100,phone:24,landline:24,birthDate:10,rg:24,fpjjNo:35,fpjjYear:4,registrationNo:30,instructor:100,academyStart:10,medication:500,email:120,cep:9,street:120,number:12,complement:80,district:80,city:80,startDate:10,belt:30,currentDegree:2,uf:2,bloodType:10,cpf:14};
@@ -9,10 +10,14 @@ const ufs="AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR 
 function token(request){return (request.headers.get("Cookie")||"").match(/(?:^|;\s*)et_legacy_admin=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1]||null}
 function hash(t){return digest("tatame-legacy-admin-v1|"+t)}
 function cookie(t,age=ttl){return cookieName+"="+t+"; Path=/api/legacy/admin; HttpOnly; Secure; SameSite=Strict; Max-Age="+age}
+async function adminUser(request,env){
+ const t=token(request);if(!t)return null;
+ return env.DB.prepare("SELECT t.id,t.username FROM sessions s JOIN teachers t ON t.id=s.teacher_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND t.active=1 AND t.role='admin'").bind(await hash(t)).first();
+}
 async function authorized(request,env){
  if(!sameOrigin(request))return bad("Origem não autorizada.",403);
  const t=token(request);if(!t)return bad("Entre como administrador.",401);
- const user=await env.DB.prepare("SELECT t.id FROM sessions s JOIN teachers t ON t.id=s.teacher_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND t.active=1 AND t.role='admin'").bind(await hash(t)).first();
+ const user=await adminUser(request,env);
  return user?null:bad("Sessão administrativa expirada. Entre novamente.",401);
 }
 export async function login({request,env}){
@@ -30,6 +35,7 @@ export async function login({request,env}){
  const old=token(request);if(old)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await hash(old)).run();
  const t=b64(random(32));
  await env.DB.prepare("INSERT INTO sessions(token_hash,teacher_id,expires_at) VALUES(?,?,unixepoch()+900)").bind(await hash(t),row.id).run();
+ await recordAudit(env,user,"login_professor");
  return response({ok:true},200,{"Set-Cookie":cookie(t)});
 }
 export async function logout({request,env}){
@@ -97,6 +103,7 @@ function validate(input,old,today){
 }
 export async function save({request,env}){
  const err=await authorized(request,env);if(err)return err;
+ const actor=await adminUser(request,env);if(!actor)return bad("Sessão expirada.",401);
  const input=await body(request,96000);if(!input||typeof input.id!=="string"||input.id.length>128)return bad("Cadastro inválido.");
  const today=clock().day,id=input.id||crypto.randomUUID();
  for(let attempt=0;attempt<4;attempt++){
@@ -108,7 +115,7 @@ export async function save({request,env}){
   if(current.data.people.some(p=>p.id!==id&&((next.cpf&&String(p.cpf||"").replace(/\D/g,"")===next.cpf)||(next.registrationNo&&normal(p.registrationNo||p.sourceId)===normal(next.registrationNo)))))return bad("CPF ou número de cadastro já em uso.",409);
   if(input.student.face!==undefined&&current.data.people.some(p=>p.id!==id&&validDescriptor(p.face)&&faceDistance(p.face,next.face)<0.45))return bad("Rosto semelhante a outro cadastro. Revise a foto.",409);
   if(i<0)current.data.people.push(next);else current.data.people[i]=next;
-  const written=await writeSnapshot(env,await encrypt(current.data,current.key,current.envelope.salt),current.revision);
+  const written=await writeSnapshot(env,await encrypt(current.data,current.key,current.envelope.salt),current.revision,null,[auditEntry(actor.username,i<0?"cadastro_criado":"cadastro_editado",id)]);
   if(written.status===409)continue;if(!written.ok)return written;
   return response({ok:true,id});
  }
@@ -117,6 +124,7 @@ export async function save({request,env}){
 
 export async function mergeJabbar({request,env}){
  const err=await authorized(request,env);if(err)return err;
+ const actor=await adminUser(request,env);if(!actor)return bad("Sessão expirada.",401);
  const input=await body(request);if(input?.confirmed!==true)return bad("Confirme a unificação.");
  for(let attempt=0;attempt<4;attempt++){
   const current=await currentBase(env);if(current.error)return current.error;
@@ -129,8 +137,13 @@ export async function mergeJabbar({request,env}){
   next.degrees=(a.degrees||[]).concat((b.degrees||[]).filter(d=>!(a.degrees||[]).some(x=>x.belt===d.belt&&String(x.degree)===String(d.degree))));
   current.data.people=current.data.people.filter(p=>p.id!==b.id).map(p=>p.id===a.id?next:p);
   current.data.logs=normalizeAttendance(rawAttendance(current.data.logs).map(l=>l.id===b.id?{...l,id:a.id}:l));
-  const written=await writeSnapshot(env,await encrypt(current.data,current.key,current.envelope.salt),current.revision);
+  const written=await writeSnapshot(env,await encrypt(current.data,current.key,current.envelope.salt),current.revision,null,[auditEntry(actor.username,"cadastros_unificados")]);
   if(written.status===409)continue;if(!written.ok)return written;return response({ok:true});
  }
  return bad("Base ocupada. Tente novamente.",409);
+}
+
+export async function auditEvent({request,env}){
+ const err=await authorized(request,env);if(err)return err;const actor=await adminUser(request,env);if(!actor)return bad("Sessão expirada.",401);
+ const item=clientAudit(await body(request));if(!item)return bad("Evento inválido.");await recordAudit(env,actor.username,item.action,"",item.detail);return response({ok:true});
 }

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Tatame | Usuários administrativos</title>
+<link rel="stylesheet" href="/enrollment.css?v=1">
+<link rel="stylesheet" href="/management.css?v=1">
+</head>
+<body>
+<header><strong>TATAME</strong><span>ÁREA DO PROFESSOR</span></header>
+<main class="admin management">
+<div class="topline management-heading"><h1>Usuários administrativos</h1><a href="/" class="button">Voltar ao painel</a></div>
+<nav class="management-nav" aria-label="Administração"><a href="/auditoria">Auditoria</a><a href="/usuarios" aria-current="page">Usuários administrativos</a></nav>
+<div id="status" class="status" role="status" aria-live="polite" hidden></div>
+<section id="usersPanel" hidden>
+<div class="topline"><h2>Usuários cadastrados</h2><button id="addUser" class="primary" type="button" aria-expanded="false" aria-controls="newUser"><span class="add-icon" aria-hidden="true">+</span>Novo usuário</button></div>
+<div id="users"></div>
+<form id="newUser" class="management-form" hidden autocomplete="off">
+<h2>Novo administrador</h2>
+<div class="form-grid">
+<div><label for="username">Usuário</label><input id="username" type="text" required minlength="3" maxlength="40" autocomplete="off"></div>
+<div><label for="displayName">Nome</label><input id="displayName" type="text" required></div>
+<div class="full-field"><label for="password">Senha (mínimo 8 caracteres)</label><input id="password" type="password" minlength="8" maxlength="256" required autocomplete="new-password"></div>
+</div>
+<p class="muted">A nova conta terá permissões de administrador.</p>
+<div class="form-actions"><button type="submit" class="primary">Criar administrador</button><button type="button" id="cancelUser">Cancelar</button></div>
+</form>
+<form id="terminalForm" class="management-form" hidden>
+<h2>Senha do terminal</h2><p id="terminalOwner"></p>
+<input id="terminalTeacherId" type="hidden">
+<label for="terminalPassword">Senha exclusiva (mínimo 8 caracteres)</label>
+<input id="terminalPassword" type="password" minlength="8" maxlength="128" required autocomplete="new-password">
+<p class="muted">Não use a senha administrativa. Alterar a senha encerra os terminais que usavam a anterior.</p>
+<div class="form-actions"><button type="submit" class="primary">Salvar senha</button><button type="button" id="cancelTerminalPassword">Cancelar</button></div>
+</form>
+</section>
+</main>
+<script src="/users-ui.js?v=1"></script>
+</body>
+</html>

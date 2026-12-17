@@ -1,0 +1,19 @@
+main.management{max-width:1200px}
+.management-heading{margin-bottom:16px}
+.management-heading h1{margin:0}
+.management-nav{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #dce5df;margin-bottom:20px;padding-bottom:8px}
+.management-nav a{padding:10px 15px;text-decoration:none;color:#526b63;font-weight:600;border-radius:9px}
+.management-nav a[aria-current="page"]{background:#dcece4;color:#164d40}
+.management-nav a:hover{background:#e5eee9}
+.management-form{padding:22px;margin-top:22px;border:1px solid #dce5df;border-radius:12px;background:#f7faf8}
+.management-form h2{margin-top:0}
+.management-form input[type=password]{width:100%;padding:14px;border:1px solid #cbd8d1;border-radius:9px;font:inherit;color:#163e35;background:white}
+.management-form .form-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.management-form .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.management-form .form-grid .full-field{grid-column:1/-1}
+.management-user-info{min-width:0;overflow-wrap:anywhere}
+.management-user-info .tag{margin-top:5px}
+.management .row .actions{flex-shrink:0;max-width:55%}
+.management .add-icon{font-size:21px;line-height:1;vertical-align:-1px;margin-right:5px}
+@media(max-width:720px){.management-form .form-grid{grid-template-columns:1fr}.management .row{align-items:flex-start;flex-direction:column}.management .row .actions{max-width:100%;justify-content:flex-start}.management-form{padding:16px}}
+@media(max-width:420px){.management-nav a{font-size:14px;padding:10px}.management-heading .button{font-size:13px}}

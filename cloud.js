@@ -338,5 +338,5 @@ function prepareLegacyTerminal(){return run(async()=>{
  const r=await timedFetch("/api/legacy/setup",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","X-Tatame-Legacy":"1"},body:JSON.stringify({key:encoded})});
  const result=await r.json();
  if(!r.ok)throw Error(result.error||"Não foi possível ativar o terminal antigo.");
- msg("Terminal antigo ativado. Defina uma senha exclusiva em Usuários e auditoria e abra /legacy no iPad.");
+ msg("Terminal antigo ativado. Defina uma senha exclusiva em Usuários administrativos e abra /legacy no iPad.");
 })}

@@ -40,13 +40,14 @@ export async function writeSnapshot(env,text,current,invite=null,events=[]){
  if(!validEnvelope(text))return bad("O armazenamento só aceita uma base criptografada.",400);
  const revision=crypto.randomUUID().replace(/-/g,"");
  const statements=[
-  invite?env.DB.prepare("UPDATE central_head SET revision=? WHERE id=1 AND revision=? AND EXISTS (SELECT 1 FROM enrollment_invites WHERE student_id=? AND token_hash=? AND consumed_at IS NULL AND expires_at>unixepoch())").bind(revision,current,invite.studentId,invite.tokenHash):env.DB.prepare("UPDATE central_head SET revision=? WHERE id=1 AND revision=?").bind(revision,current),
+  invite?.groupSubmissionId?env.DB.prepare("UPDATE central_head SET revision=? WHERE id=1 AND revision=? AND EXISTS (SELECT 1 FROM group_enrollment_submissions WHERE id=? AND status='pending')").bind(revision,current,invite.groupSubmissionId):invite?env.DB.prepare("UPDATE central_head SET revision=? WHERE id=1 AND revision=? AND EXISTS (SELECT 1 FROM enrollment_invites WHERE student_id=? AND token_hash=? AND consumed_at IS NULL AND expires_at>unixepoch())").bind(revision,current,invite.studentId,invite.tokenHash):env.DB.prepare("UPDATE central_head SET revision=? WHERE id=1 AND revision=?").bind(revision,current),
   env.DB.prepare("DELETE FROM central_parts WHERE EXISTS (SELECT 1 FROM central_head WHERE id=1 AND revision=?)").bind(revision)
  ];
  for(let offset=0,index=0;offset<text.length;offset+=CHUNK,index++){
   statements.push(env.DB.prepare("INSERT INTO central_parts(part_no,revision,payload) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM central_head WHERE id=1 AND revision=?)").bind(index,revision,text.slice(offset,offset+CHUNK),revision))
  }
- if(invite)statements.push(env.DB.prepare("UPDATE enrollment_invites SET consumed_at=unixepoch() WHERE student_id=? AND token_hash=? AND EXISTS (SELECT 1 FROM central_head WHERE id=1 AND revision=?)").bind(invite.studentId,invite.tokenHash,revision));
+ if(invite?.groupSubmissionId)statements.push(env.DB.prepare("UPDATE group_enrollment_submissions SET status='approved',payload=NULL WHERE id=? AND status='pending' AND EXISTS (SELECT 1 FROM central_head WHERE id=1 AND revision=?)").bind(invite.groupSubmissionId,revision));
+ else if(invite)statements.push(env.DB.prepare("UPDATE enrollment_invites SET consumed_at=unixepoch() WHERE student_id=? AND token_hash=? AND EXISTS (SELECT 1 FROM central_head WHERE id=1 AND revision=?)").bind(invite.studentId,invite.tokenHash,revision));
  for(const event of events)statements.push(auditStatement(env,event,revision));
  // D1 batch is transactional: a failed condition performs no writes to the snapshot.
  const result=await env.DB.batch(statements);

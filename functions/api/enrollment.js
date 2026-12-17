@@ -3,13 +3,13 @@ import {snapshot,storedKey,decrypt,encrypt,validDescriptor,faceDistance} from ".
 import {writeSnapshot} from "./base.js";
 import {auditEntry,recordAudit} from "../_lib/audit.js";
 const TTL=7*86400;
-const digits=v=>String(v||"").replace(/\D/g,"");
-function validCPF(s){
+export const digits=v=>String(v||"").replace(/\D/g,"");
+export function validCPF(s){
  if(!/^\d{11}$/.test(s)||/^(\d)\1{10}$/.test(s))return false;
  for(let n=9;n<=10;n++){let sum=0;for(let j=0;j<n;j++)sum+=Number(s[j])*(n+1-j);if((sum*10%11)%10!==Number(s[n]))return false;}
  return true;
 }
-function validPhoto(value){
+export function validPhoto(value){
  if(typeof value!=="string"||value.length>34000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value))return false;
  try{const bytes=atob(value.slice(23));return bytes.length>100&&bytes.charCodeAt(0)===255&&bytes.charCodeAt(1)===216&&bytes.charCodeAt(2)===255&&bytes.charCodeAt(bytes.length-2)===255&&bytes.charCodeAt(bytes.length-1)===217;}catch{return false}
 }
@@ -18,14 +18,14 @@ async function admin(request,env){
  if(!origin(request))return bad("Origem não autorizada.",403);
  return (await requireTeacher(request,env,"admin")).error||null;
 }
-async function currentBase(env){
+export async function currentBase(env){
  const current=await snapshot(env);if(current.error)return current;
  const key=await storedKey(env,current.envelope);
  if(!key)return {error:bad("Ative o terminal antigo pelo painel do professor antes de gerar convites.",409)};
  return {...current,key,data:await decrypt(current.envelope,key)};
 }
 // Only fields the invitation may edit, plus name. Attendance changes do not invalidate it.
-async function fingerprint(env,p){
+export async function fingerprint(env,p){
  const secret=env.TATAME_VAULT_KEY;if(typeof secret!=="string"||secret.length<43)throw Error("Missing vault key");
  const encoder=new TextEncoder(),key=await crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  return b64(await crypto.subtle.sign("HMAC",key,encoder.encode("tatame-enrollment-profile-v1|"+JSON.stringify([p.name||"",digits(p.cpf),p.photo||"",p.face||null]))));

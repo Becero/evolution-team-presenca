@@ -18,11 +18,12 @@ self.addEventListener('fetch',event=>{
  const normalized=new URL(req.url);normalized.search='';normalized.hash='';
  const navigation=req.mode==='navigate',asset=urls.includes(normalized.href);
  // Enrollment and invitation pages require live connectivity, never substitute the kiosk shell.
- if(navigation&&/\/(cadastro|convites|auditoria|terminal)\.html$/.test(url.pathname))return;
+ if(navigation&&!/^(?:\/|\/legacy)$/.test(url.pathname))return;
  if(!navigation&&!asset)return;
  event.respondWith((async()=>{
   try{const response=await timedNetwork(req);if(response.ok)return response}catch(e){}
   const cache=await caches.open(CACHE),fallback=await cache.match(navigation?new URL(/\/legacy(?:\.html)?\/?$/.test(url.pathname)?'legacy.html':'index.html',self.registration.scope).href:normalized.href);
+  if(fallback&&fallback.redirected){const headers=new Headers(fallback.headers);headers.delete('content-encoding');headers.delete('content-length');headers.delete('location');return new Response(await fallback.arrayBuffer(),{status:200,headers});}
   return fallback||new Response('Tatame indisponível offline neste aparelho.',{status:503});
  })());
 });

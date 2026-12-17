@@ -196,7 +196,7 @@ let cloudVaultKey=null;
 function clearCloudSession(forget=true){
  if(forget)forgetNavigation();offlineOnly=false;resetAdminFilters();clearSyncTimer();cloudReady=false;db=null;key=null;salt=null;raw=null;cloudVaultKey=null;cloudLoginState=null;
 }
-function openPasswordTerminal(){location.href="/terminal.html";}
+function openPasswordTerminal(){location.href="/terminal";}
 let cloudDestination="home",cloudRestoreState=null;
 async function cloudLogin(open=false,destination="home",restoreState=null){
  cloudDestination=destination;cloudRestoreState=restoreState;
@@ -338,5 +338,5 @@ function prepareLegacyTerminal(){return run(async()=>{
  const r=await timedFetch("/api/legacy/setup",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","X-Tatame-Legacy":"1"},body:JSON.stringify({key:encoded})});
  const result=await r.json();
  if(!r.ok)throw Error(result.error||"Não foi possível ativar o terminal antigo.");
- msg("Terminal antigo ativado. Abra o endereço /legacy.html no iPad e entre com o usuário e senha do professor.");
+ msg("Terminal antigo ativado. Defina uma senha exclusiva em Usuários e auditoria e abra /legacy no iPad.");
 })}

@@ -2,7 +2,7 @@
 <body><header><strong>TATAME</strong><span>EVOLUTION TEAM</span></header><main id="studentPage"><section>
 <h1>Atualize seu cadastro</h1><p id="intro">Verificando seu convite...</p><div id="status" class="status" role="status" aria-live="polite" hidden></div>
 <form id="studentForm" hidden autocomplete="off">
-<label for="studentName">Nome do aluno</label><input id="studentName" readonly>
+<label for="studentName">Nome do aluno</label><input id="studentName" readonly><select id="studentSelect" aria-label="Selecione seu nome" hidden style="width:100%;padding:14px;background:white;color:#163e35;border:1px solid #cbd8d1;border-radius:9px;font:inherit"></select>
 <label for="cpf">CPF</label><input id="cpf" type="tel" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" required>
 <label for="photo">Foto de perfil</label><p class="muted">Tire uma foto nítida do seu rosto, de frente e com boa iluminação.</p><input id="photo" type="file" accept="image/*" capture="user" required>
 <img id="preview" alt="Sua foto de perfil" hidden>
@@ -10,5 +10,5 @@
 <label class="check"><input id="consent" type="checkbox">Autorizo também o cadastro da minha biometria facial para registrar presença. Posso enviar apenas a foto se preferir.</label>
 <p class="muted">A facial é calculada no seu aparelho a partir da foto. Se ela não funcionar, é possível enviar apenas a foto desmarcando a autorização facial. Fale com o professor para corrigir dados ou revogar a autorização.</p>
 <button id="send" type="submit" class="primary full">Enviar cadastro</button>
-</form><div id="finished" hidden><h2>Cadastro atualizado!</h2><p>Seus dados foram salvos. Este convite não pode ser utilizado novamente.</p></div>
-</section><footer>Evolution Team · Controle de presença</footer></main><script src="/enrollment.js?v=1"></script></body></html>
+</form><div id="finished" hidden><h2 id="finishedTitle">Cadastro atualizado!</h2><p id="finishedText">Seus dados foram salvos. Este convite não pode ser utilizado novamente.</p></div>
+</section><footer>Evolution Team · Controle de presença</footer></main><script src="/enrollment.js?v=2"></script></body></html>

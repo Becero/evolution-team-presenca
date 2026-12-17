@@ -11,7 +11,14 @@ import * as legacyAdmin from "../functions/api/legacy-admin.js";
 import * as enrollment from "../functions/api/enrollment.js";
 import * as audit from "../functions/api/audit.js";
 import * as terminalCode from "../functions/api/terminal-code.js";
+import * as group from "../functions/api/group-enrollment.js";
 const routes={
+ "/api/enrollment/group/open":{POST:group.open},
+ "/api/enrollment/group/submit":{POST:group.submit},
+ "/api/enrollment/group/admin/create":{POST:group.create},
+ "/api/enrollment/group/admin/revoke":{POST:group.revoke},
+ "/api/enrollment/group/admin/list":{POST:group.list},
+ "/api/enrollment/group/admin/review":{POST:group.review},
  "/api/terminal/activate":{POST:terminalCode.activate},
  "/api/terminal/admin/list":{POST:terminalCode.list},
  "/api/terminal/admin/configure":{POST:terminalCode.configure},

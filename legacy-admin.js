@@ -20,7 +20,7 @@
  function row(values){return '<tr>'+values.map(function(v){return '<td>'+escapeHtml(v)+'</td>';}).join('')+'</tr>';}
  function stat(label,value){return '<div class="stat">'+escapeHtml(label)+'<strong>'+escapeHtml(value)+'</strong></div>';}
  function touch(){if(!active)return;clearTimeout(idle);idle=setTimeout(function(){leave('Painel bloqueado por inatividade.');},300000);}
- function wipe(){active=false;generation++;working=false;base=null;peopleSorted=[];logsSorted=[];namesById=Object.create(null);edit=null;clearTimeout(idle);clearTimeout(absolute);set('');el('adminPassword').value='';el('adminUser').value='';}
+ function wipe(){el('legacyLogo').disabled=true;active=false;generation++;working=false;base=null;peopleSorted=[];logsSorted=[];namesById=Object.create(null);edit=null;clearTimeout(idle);clearTimeout(absolute);set('');el('adminPassword').value='';el('adminUser').value='';}
  function leave(message){wipe();ui.request('admin/logout','POST',{},function(){});ui.start();if(message)setTimeout(function(){ui.notice(message);},500);}
  function enter(){if(ui.isBusy())return;wipe();ui.reset();ui.notice('');ui.show('adminAuth');}
  function call(path,method,data,done){
@@ -33,7 +33,7 @@
  }
  function load(next){ui.notice('Atualizando base...');call('read','GET',null,function(r){indexBase(r);ui.notice('');showTab(next||tab);});}
  function showTab(next){
-  if(!base||!active)return;edit=null;tab=next;page=0;touch();
+  if(!base||!active)return;el('legacyLogo').disabled=false;edit=null;tab=next;page=0;touch();
   var items=el('adminNav').getElementsByTagName('button'),i;for(i=0;i<items.length;i++)items[i].className=items[i].getAttribute('data-tab')===(tab==='reports'?'attendance':tab)?'active':'';
   if(tab==='overview'){
    var today=base.logs.filter(function(l){return l.day===base.today;}),ids=Object.create(null);today.forEach(function(l){ids[l.id]=true;});
@@ -94,6 +94,7 @@
  el('adminExit').onclick=function(){leave();};
  el('adminRefresh').onclick=function(){if(!working){if(edit&&!w.confirm('Descartar alterações ainda não salvas?'))return;load(tab);}};
  el('adminLogin').onsubmit=function(e){if(e)e.preventDefault();var user=el('adminUser').value,pw=el('adminPassword').value;el('adminPassword').value='';if(!user||!pw){ui.notice('Informe usuário e senha.');return false;}ui.notice('Verificando acesso...');call('login','POST',{username:user,password:pw},function(){active=true;absolute=setTimeout(function(){leave('Sessão administrativa expirada.');},900000);ui.show('adminPanel');load('overview');});return false;};
+ el('legacyLogo').onclick=function(){if(active&&base&&!working&&(!edit||w.confirm('Descartar alterações ainda não salvas?')))showTab('overview');};
  el('adminNav').onclick=function(e){var t=(e.target||e.srcElement).getAttribute('data-tab');if(t&&!working&&(!edit||w.confirm('Descartar alterações ainda não salvas?')))showTab(t);};
  el('adminContent').onclick=function(e){
   if(working)return;var node=e.target||e.srcElement,action=node.getAttribute('data-action'),student=node.getAttribute('data-student');touch();

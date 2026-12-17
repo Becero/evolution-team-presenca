@@ -46,9 +46,10 @@
    render();
   }finally{loadingAudit=false;for(const id of ['applyFilter','clearFilter','refresh','more'])el(id).disabled=false;}
  }
+ el('tatameLogo').onclick=()=>{if(!el('tatameLogo').disabled)location.href='/?view=overview';};
  const failed=e=>{el('auditNotice').textContent=e.message;};
  el('auditFilters').onsubmit=e=>{e.preventDefault();load().catch(failed);};
  el('clearFilter').onclick=()=>{el('auditFilters').reset();load().catch(failed);};
  el('refresh').onclick=()=>load().catch(failed);el('more').onclick=()=>load(false).catch(failed);
- (async()=>{try{await load();el('auditPanel').hidden=false;}catch(e){status(e.message+' Entre no painel com uma conta de administrador.');}})();
+ (async()=>{try{await load();el('auditPanel').hidden=false;el('tatameLogo').disabled=false;}catch(e){status(e.message+' Entre no painel com uma conta de administrador.');}})();
 }());

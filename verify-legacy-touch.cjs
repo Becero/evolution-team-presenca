@@ -16,6 +16,7 @@ c.tatameFace={stop(){stops++},observe(fn){fn('Facial: preparação ao abrir a c�
 c.XMLHttpRequest=function(){this.open=(method,path)=>{this.path=path};this.setRequestHeader=()=>{};this.send=(body)=>{requests.push({path:this.path,body});this.status=200;this.readyState=4;this.responseText=JSON.stringify(this.path.endsWith('/me')?{authenticated:true}:{firstName:'Teste',session:'Manhã'});this.onreadystatechange();}};
 vm.createContext(c);
 for(const file of ['legacy-touch.js','legacy.js'])vm.runInContext(fs.readFileSync(file,'utf8'),c);
+assert.equal(nodes.legacyLogo.disabled,true,'kiosk must not open admin via logo');
 assert.equal(preparations,0,'CPF terminal must not initialize CPU models on entry');
 assert.equal(nodes.dots.textContent,'Digite o CPF');
 assert(touch(keys[0]).prevented);assert.equal(nodes.dots.textContent,'1');
@@ -45,4 +46,14 @@ c.tatameLegacy.show('auth');c.document.getElementById('password').value='Synthet
 assert.equal(requests.at(-1).path,'/api/terminal/activate');
 assert.deepEqual(JSON.parse(requests.at(-1).body),{password:'Synthetic-Test-Code',device:'legacy'});
 assert.equal(nodes.user,undefined,'terminal login no longer asks for username');
+// The legacy logo only routes within an authenticated administrative session.
+c.confirm=()=>true;c.addEventListener=()=>{};
+c.tatameLegacy.request=(path,method,data,done)=>done(null,path==='admin/read'?{people:[],logs:[],today:'2026-12-17'}:{ok:true},200);
+vm.runInContext(admin,c);nodes.adminFromTerminal.onclick();
+assert.equal(nodes.legacyLogo.disabled,true);
+nodes.adminUser.value='synthetic';nodes.adminPassword.value='synthetic';nodes.adminLogin.onsubmit({preventDefault(){}});
+assert.equal(nodes.legacyLogo.disabled,false);assert.match(nodes.adminContent.innerHTML,/Visão geral/);
+nodes.adminNav.onclick({target:{getAttribute:()=> 'data'}});assert.match(nodes.adminContent.innerHTML,/Importação e exportação/);
+nodes.legacyLogo.onclick();assert.match(nodes.adminContent.innerHTML,/Visão geral/);
+nodes.adminExit.onclick();assert.equal(nodes.legacyLogo.disabled,true);nodes.legacyLogo.onclick();assert.equal(nodes.adminContent.innerHTML,'');
 console.log('PASS immediate touch, repeated taps, ghost click protection, scroll, keyboard, visible CPF, no digit requests, privacy reset, CPF-only terminal, facial enrollment preserved');

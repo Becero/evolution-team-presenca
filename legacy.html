@@ -14,10 +14,11 @@ button.primary[data-pressed="1"]{background:#226b58;color:white}
 #pad button{border-radius:7px}
 .terminal-mode #notice{height:72px;overflow:auto;margin-bottom:10px;font-size:15px}
 .terminal-mode #notice.hide{display:block!important;visibility:hidden}
+header #legacyLogo{padding:0;margin:0;background:transparent;color:inherit;border:0;min-height:0}header #legacyLogo:disabled{opacity:1;cursor:default}
 </style>
 </head>
 <body>
-<header><strong>TATAME</strong><span>Evolution Team · Presença</span></header>
+<header><button type="button" id="legacyLogo" aria-label="Tatame — Visão geral" disabled><strong>TATAME</strong></button><span>Evolution Team · Presença</span></header>
 <main>
 <div id="notice" class="hide" role="status" aria-live="polite"></div>
 <section id="loading"><h1>Verificando acesso...</h1><p>Conecte o iPad à internet.</p><button id="retry" class="hide">Tentar novamente</button><p>Se continuar nesta tela, confirme que o JavaScript está ativado no Safari.</p></section>
@@ -36,5 +37,5 @@ button.primary[data-pressed="1"]{background:#226b58;color:white}
 <section id="adminPanel" class="hide"><small>EVOLUTION TEAM</small><h1>Área do professor</h1><nav class="admin-nav" id="adminNav"><button data-tab="overview">Visão geral</button><button data-tab="students">Alunos</button><button data-tab="attendance">Presenças e relatórios</button><button data-tab="data">Importação e exportação</button></nav><div class="admin-actions"><button id="adminRefresh">Atualizar base</button><button id="adminExit">Sair · terminal</button></div><div id="adminContent"></div></section>
 <p class="foot">Versão para iPad antigo · <a href="/">Sistema completo</a></p>
 </main>
-<script src="/legacy-touch.js?v=1"></script><script src="/legacy-face.js?v=6"></script><script src="/legacy.js?v=7"></script><script src="/legacy-admin.js?v=5"></script>
+<script src="/legacy-touch.js?v=1"></script><script src="/legacy-face.js?v=6"></script><script src="/legacy.js?v=8"></script><script src="/legacy-admin.js?v=6"></script>
 </body></html>

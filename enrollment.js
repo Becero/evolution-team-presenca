@@ -8,6 +8,7 @@
  }
  if(el('adminPage')){
   let students=[],busy=false;
+  el('tatameLogo').onclick=()=>{if(!busy&&!el('tatameLogo').disabled)location.href='/?view=overview';};
   const labels={none:'Sem convite',active:'Convite ativo',used:'Enviado',expired:'Vencido ou cancelado'};
   function render(){
    const list=el('students');list.textContent='';
@@ -29,7 +30,7 @@
    }
    if(!list.children.length){const p=document.createElement('p');p.textContent='Nenhum aluno encontrado.';list.append(p);}
   }
-  async function refresh(show=true){if(show)status('Carregando alunos...');try{const r=await api('admin/list');students=r.students.sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'));render();if(show)status('');}catch(e){status(e.message);}}
+  async function refresh(show=true){if(show)status('Carregando alunos...');try{const r=await api('admin/list');el('tatameLogo').disabled=false;students=r.students.sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'));render();if(show)status('');}catch(e){status(e.message);}}
   let groupActive=false;
   async function refreshGroup(){
    const r=await api('group/admin/list');groupActive=r.active;el('groupStatus').textContent=r.active?'Link ativo · vence '+new Date(r.expiresAt*1000).toLocaleDateString('pt-BR'):'Nenhum link ativo';el('createGroup').textContent=r.active?'Gerar novo link':'Gerar link do grupo';el('revokeGroup').hidden=!r.active;

@@ -45,6 +45,7 @@
   if(busy)return;busy=true;button.disabled=true;
   try{await fn();}catch(e){status(e.message);}finally{busy=false;button.disabled=false;}
  }
+ el('tatameLogo').onclick=()=>{if(!busy&&!el('tatameLogo').disabled)location.href='/?view=overview';};
  el('addUser').onclick=()=>{
   if(busy)return;
   if(!el('newUser').hidden){closeUser(true);return;}
@@ -66,5 +67,5 @@
    closeUser();await users();status('Administrador criado. Entre com o novo usuário e a senha escolhida.',true);
   },el('newUser').querySelector('button[type=submit]'));
  };
- (async()=>{try{await users();el('usersPanel').hidden=false;}catch(e){status(e.message+' Entre no painel com uma conta de administrador.');}})();
+ (async()=>{try{await users();el('usersPanel').hidden=false;el('tatameLogo').disabled=false;}catch(e){status(e.message+' Entre no painel com uma conta de administrador.');}})();
 }());

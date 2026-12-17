@@ -4,8 +4,8 @@ function mount(page,script,deny=false){
  const html=fs.readFileSync(page,'utf8'),nodes=new Map(),requests=[];
  let teachers=[{id:'j',username:'jabbar',display_name:'Jabbar',role:'admin'}],configured=['j'];
  function node(){return {children:[],dataset:{},attributes:{},value:'',hidden:false,disabled:false,append(...children){this.children.push(...children)},set textContent(v){this.text=v;this.children=[]},get textContent(){return this.text||''},setAttribute(k,v){this.attributes[k]=v},focus(){this.focused=true},querySelector(){return this.submit||(this.submit=node())},reset(){for(const id of this.fields||[])nodes.get(id).value=''}}}
- for(const match of html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)){const n=node();n.hidden=/\bhidden\b/.test(match[0]);nodes.set(match[1],n);}
- const el=id=>{assert(nodes.has(id),'Unexpected element: '+id);return nodes.get(id)};
+ for(const match of html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)){const n=node();n.hidden=/\bhidden\b/.test(match[0]);n.disabled=/\bdisabled\b/.test(match[0]);nodes.set(match[1],n);}
+ const el=id=>{if(id==='adminPage'&&!nodes.has(id))return null;assert(nodes.has(id),'Unexpected element: '+id);return nodes.get(id)};
  for(const [form,fields] of [['newUser',['username','displayName','password']],['terminalForm',['terminalTeacherId','terminalPassword']],['auditFilters',['filterActor','filterStudent','filterAction','filterFrom','filterTo']]])if(nodes.has(form))el(form).fields=fields;
  async function fetch(path,options){
   const body=options.body?JSON.parse(options.body):{};requests.push({path,method:options.method,body});
@@ -16,11 +16,13 @@ function mount(page,script,deny=false){
   else if(path==='/api/terminal/admin/configure')configured.push(body.teacherId);
   else if(path==='/api/terminal/admin/revoke')configured=configured.filter(id=>id!==body.teacherId);
   else if(path==='/api/audit/list')result={rows:[{actor:'admin',action:'cadastro_aprovado',studentName:'Aluno A',occurred_at:1760000000}],filters:{actors:['admin'],actions:['cadastro_aprovado'],students:[{id:'a',name:'Aluno A'}]},namesAvailable:true,next:null};
+  else if(path==='/api/enrollment/admin/list')result={students:[]};
+  else if(path==='/api/enrollment/group/admin/list')result={active:false,pending:[]};
   else throw Error('Unexpected API: '+path);
   return {ok:true,json:async()=>result};
  }
- vm.runInNewContext(fs.readFileSync(script,'utf8'),{document:{getElementById:el,createElement:node},fetch,confirm:()=>true,Intl,Date});
- return {el,requests};
+ const location={href:page};vm.runInNewContext(fs.readFileSync(script,'utf8'),{document:{getElementById:el,createElement:node},fetch,confirm:()=>true,Intl,Date,location});
+ return {el,requests,location};
 }
 (async()=>{
  const {el,requests}=mount('usuarios.html','users-ui.js');await tick();
@@ -37,5 +39,10 @@ function mount(page,script,deny=false){
  const audit=mount('auditoria.html','audit-ui.js');await tick();assert(!audit.el('auditPanel').hidden);assert(audit.requests.every(r=>r.path==='/api/audit/list'));assert.equal(audit.el('entries').children[0].children[2].textContent,'Aluno A');
  audit.el('filterActor').value='admin';audit.el('auditFilters').onsubmit({preventDefault(){}});await tick();assert.equal(audit.requests.at(-1).body.actor,'admin');
  for(const [page,script,panel] of [['usuarios.html','users-ui.js','usersPanel'],['auditoria.html','audit-ui.js','auditPanel']]){const denied=mount(page,script,true);await tick();assert(denied.el(panel).hidden);assert(!denied.el('status').hidden);}
+ for(const [page,script] of [['usuarios.html','users-ui.js'],['auditoria.html','audit-ui.js'],['convites.html','enrollment.js']]){
+  const ok=mount(page,script);await tick();assert(!ok.el('tatameLogo').disabled,page);ok.el('tatameLogo').onclick();assert.equal(ok.location.href,'/?view=overview');
+  const denied=mount(page,script,true);await tick();assert(denied.el('tatameLogo').disabled,page);denied.el('tatameLogo').onclick();assert.equal(denied.location.href,page);
+ }
+ console.log('PASS logo navigation only after authorization on all administrative pages');
  console.log('PASS isolated screens, user create/cancel, terminal configure/revoke, audit filters, access denied');
 })().catch(e=>{console.error(e);process.exitCode=1});

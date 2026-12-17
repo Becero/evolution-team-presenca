@@ -39,7 +39,14 @@ function rememberNavigation(){
 function readNavigation(){
  try{const v=JSON.parse(sessionStorage.getItem(navigationSlot)||'null');return v&&['admin','terminal'].includes(v.destination)?v:null}catch(e){return null}
 }
-function resumeNavigation(){const state=readNavigation();return state?cloudLogin(true,state.destination,state):login()}
+function resumeNavigation(){
+ if(location.search==='?view=overview'){
+  const state={destination:'admin',screen:'admin',page:'overview'};
+  try{sessionStorage.setItem(navigationSlot,JSON.stringify(state));history.replaceState(null,'',location.pathname)}catch(e){}
+  return cloudLogin(true,'admin',state);
+ }
+ const state=readNavigation();return state?cloudLogin(true,state.destination,state):login()
+}
 function restoreAdminFilters(state){
  if(!state)return;
  const validMonth=v=>typeof v==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(v);

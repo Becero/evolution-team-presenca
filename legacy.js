@@ -7,6 +7,7 @@
   var names=['loading','auth','terminal','adminAuth','adminPanel'],i,main=document.getElementsByTagName('main')[0];
   if(screen!==id){clearTimeout(entryTimer);if(screen==='adminPanel')window.tatameFace.stop();screen=id;}
   for(i=0;i<names.length;i++)el(names[i]).className=names[i]===id?'':'hide';
+  if(id!=='adminPanel')el('legacyLogo').disabled=true;
   main.className=id==='adminPanel'?'wide':id==='terminal'?'terminal-mode':'';
  }
  function notice(message,good){

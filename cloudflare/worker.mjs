@@ -7,7 +7,14 @@ import {onRequestPost as students} from "../functions/api/auth/students.js";
 import {onRequestPost as studentLogin} from "../functions/api/auth/student-login.js";
 import {bad} from "../functions/_lib/auth.js";
 import * as legacy from "../functions/api/legacy.js";
+import * as legacyAdmin from "../functions/api/legacy-admin.js";
 const routes={
+ "/api/legacy/admin/login":{POST:legacyAdmin.login},
+ "/api/legacy/admin/logout":{POST:legacyAdmin.logout},
+ "/api/legacy/admin/read":{GET:legacyAdmin.read},
+ "/api/legacy/admin/detail":{POST:legacyAdmin.detail},
+ "/api/legacy/admin/save":{POST:legacyAdmin.save},
+ "/api/legacy/admin/merge-jabbar":{POST:legacyAdmin.mergeJabbar},
  "/api/legacy/setup":{POST:legacy.setup},
  "/api/legacy/login":{POST:legacy.login},
  "/api/legacy/me":{GET:legacy.me},

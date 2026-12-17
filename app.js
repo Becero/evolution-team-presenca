@@ -87,7 +87,7 @@ function overviewContent(){
 }
 const rosterPerPage=12;
 function rosterContent(){
- return panelHeading('Alunos','Gerencie cadastros, faixas e reconhecimento facial.',button('+ Novo aluno','studentForm(-1)','go'))+
+ return panelHeading('Alunos','Gerencie cadastros, faixas e reconhecimento facial.',button('+ Novo aluno','studentForm(-1)','go')+(jabbarPair()?button('Unificar Jabbar / Prof Jabbar','mergeJabbar()'):'') )+
  '<section><div class="panel-toolbar"><label class="panel-search">Buscar aluno<input type="search" id="rosterSearch" placeholder="Nome, CPF ou número de cadastro" oninput="searchStudents(this.value)"></label><span id="rosterCount" class="panel-count" aria-live="polite"></span></div><div class="panel-table-wrap"><table class="panel-table"><thead><tr><th>Aluno</th><th>Faixa</th><th>CPF</th><th>Facial</th><th></th></tr></thead><tbody id="rosterRows"></tbody></table></div><div class="panel-pagination" id="rosterPagination"></div></section>'
 }
 function searchStudents(value){rosterQuery=value;rosterPage=1;renderRoster()}
@@ -171,7 +171,7 @@ function reportsContent(){
 }
 function dataContent(){
  return panelHeading('Importação e exportação','Gerencie os arquivos e backups da base central.')+
- '<div class="panel-data-grid"><section><h2>Modo offline neste aparelho</h2><p>Autorize um aparelho da academia para registrar mesmo sem internet. A cópia de identificação fica criptografada neste dispositivo e a autorização vale por até 7 dias desde a última sincronização online.</p>'+button('Preparar uso offline','prepareOfflineTerminal()','go')+button('Desativar modo offline','disableOfflineTerminal()')+'</section><section><h2>iPad antigo (iOS 9)</h2><p>Ative uma vez para usar o terminal por CPF com internet em aparelhos antigos. Somente o administrador pode ativar.</p>'+button('Ativar terminal antigo','prepareLegacyTerminal()','go')+'<a href="legacy.html" target="_blank" rel="noopener">Abrir terminal antigo</a></section><section><h2>Importar alunos</h2><p>Adicione alunos de um arquivo Excel com revisão antes de confirmar.</p>'+button('Importar Excel','openImport()','go')+'</section><section><h2>Importar histórico de presenças</h2><p>Importe a frequência anterior de um relatório Excel com a aba Detalhe.</p>'+button('Importar presenças','openAttendanceImport()','go')+'</section><section><h2>Importar backup</h2><p>Combine registros de um backup protegido com a base atual.</p>'+button('Importar dados antigos','mergePage()')+'</section><section><h2>Exportar backup</h2><p>Baixe uma cópia criptografada dos cadastros e das presenças.</p>'+button('Baixar backup protegido','exportBackupPage()')+'</section><section><h2>Exportar relatórios</h2><p>Escolha o mês e baixe as presenças em CSV para abrir no Excel.</p>'+button('Abrir relatórios','navigateAdmin(\'reports\')')+'</section></div>'
+ '<div class="panel-data-grid"><section><h2>Modo offline neste aparelho</h2><p>Autorize um aparelho da academia para registrar mesmo sem internet. A cópia de identificação fica criptografada neste dispositivo e a autorização vale por até 7 dias desde a última sincronização online.</p>'+button('Preparar uso offline','prepareOfflineTerminal()','go')+button('Desativar modo offline','disableOfflineTerminal()')+'</section><section><h2>iPad antigo (iOS 9)</h2><p>Ative uma vez para usar o terminal por CPF e foto facial, além do painel do professor em aparelhos antigos. Somente o administrador pode ativar.</p>'+button('Ativar terminal antigo','prepareLegacyTerminal()','go')+'<a href="legacy.html" target="_blank" rel="noopener">Abrir terminal antigo</a></section><section><h2>Importar alunos</h2><p>Adicione alunos de um arquivo Excel com revisão antes de confirmar.</p>'+button('Importar Excel','openImport()','go')+'</section><section><h2>Importar histórico de presenças</h2><p>Importe a frequência anterior de um relatório Excel com a aba Detalhe.</p>'+button('Importar presenças','openAttendanceImport()','go')+'</section><section><h2>Importar backup</h2><p>Combine registros de um backup protegido com a base atual.</p>'+button('Importar dados antigos','mergePage()')+'</section><section><h2>Exportar backup</h2><p>Baixe uma cópia criptografada dos cadastros e das presenças.</p>'+button('Baixar backup protegido','exportBackupPage()')+'</section><section><h2>Exportar relatórios</h2><p>Escolha o mês e baixe as presenças em CSV para abrir no Excel.</p>'+button('Abrir relatórios','navigateAdmin(\'reports\')')+'</section></div>'
 }
 function resetAdminFilters(){adminPage="overview";rosterQuery="";rosterPage=1;attendanceMonth="";attendanceStart="";attendanceEnd="";attendanceMethod="";attendanceSlot="";attendanceQuery="";attendancePage=1;attendancePageSize="15";month=date().slice(0,7)}
 function admin(page=adminPage){
@@ -335,3 +335,24 @@ if(window.addEventListener)window.addEventListener('online',()=>{if(offlineOnly|
 try{if(!githubLanding())resumeNavigation()}catch(e){msg('Abra pelo HTTPS em um Safari com armazenamento e criptografia disponíveis.')}
 
 function decodeBytes(b){return typeof TextDecoder==='undefined'?decodeURIComponent(escape(arr(b).map(x=>String.fromCharCode(x)).join(''))):new TextDecoder().decode(b)}
+function jabbarPair(){
+ if(!db||!Array.isArray(db.people))return null;
+ const first=db.people.filter(p=>normalized(String(p.name||''))==='JABBAR'),second=db.people.filter(p=>normalized(String(p.name||''))==='PROF JABBAR');
+ return first.length===1&&second.length===1?{first:first[0],second:second[0]}:null;
+}
+function mergeJabbar(){return run(async()=>{
+ if(!cloudReady||demoMode)return msg('Abra a base central antes de unificar.');
+ const pair=jabbarPair();if(!pair)return msg('Cadastros não encontrados ou já unificados.');
+ const {first,second}=pair;
+ if(first.cpf&&second.cpf&&String(first.cpf).replace(/\D/g,'')!==String(second.cpf).replace(/\D/g,''))return msg('Os CPFs são diferentes. Confira os dois cadastros antes da unificação.');
+ if(offlinePending.length)return msg('Sincronize as presenças pendentes antes de unificar.');
+ const moved=db.logs.filter(l=>l.id===second.id).length;
+ if(!confirm('Manter JABBAR, incluindo o CPF, a foto e a facial atuais. Transferir '+moved+' presença(s) de PROF JABBAR e remover somente o cadastro duplicado? Confirme que outros terminais já sincronizaram.'))return;
+ const next=Object.assign({},first);
+ for(const k of Object.keys(second)){if(!['id','name','cpf','photo','face','pin','graduations','degrees'].includes(k)&&!next[k]&&second[k])next[k]=second[k]}
+ next.graduations=Object.assign({},second.graduations||{},first.graduations||{});
+ next.degrees=(first.degrees||[]).concat((second.degrees||[]).filter(d=>!(first.degrees||[]).some(x=>x.belt===d.belt&&String(x.degree)===String(d.degree))));
+ const logs=normalizeAttendance(rawAttendance(db.logs).map(l=>l.id===second.id?Object.assign({},l,{id:first.id}):l));
+ await save({people:db.people.filter(p=>p.id!==second.id).map(p=>p.id===first.id?next:p),logs});
+ admin('students');msg('Cadastros unificados. JABBAR mantido e presenças transferidas.');
+})}

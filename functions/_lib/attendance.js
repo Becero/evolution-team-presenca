@@ -50,4 +50,4 @@ function sessionAt(day,time,logs){
  return 'extra-'+(extras[0]||time)
 }
 
-export {normalizeAttendance,sessionAt,attendanceLabel};
+export {normalizeAttendance,sessionAt,attendanceLabel,rawAttendance};

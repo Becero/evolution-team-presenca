@@ -11,10 +11,10 @@ async function passwordHash(password,salt){
 function same(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0}
 export function response(data,status=200,headers={}){return json(data,status,headers)}
 export function bad(message,status=400){return json({error:message},status)}
-export async function body(request){
+export async function body(request,limit=16384){
  const r=request.body?.getReader();if(!r)return null;
  const chunks=[];let n=0;
- try{while(true){const {value,done}=await r.read();if(done)break;n+=value.byteLength;if(n>16384){await r.cancel();return null}chunks.push(value)}
+ try{while(true){const {value,done}=await r.read();if(done)break;n+=value.byteLength;if(n>limit){await r.cancel();return null}chunks.push(value)}
  const bytes=new Uint8Array(n);let i=0;for(const c of chunks){bytes.set(c,i);i+=c.byteLength}
  return JSON.parse(new TextDecoder().decode(bytes))}catch{return null}
 }

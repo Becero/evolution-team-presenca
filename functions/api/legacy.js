@@ -2,7 +2,7 @@ import {bad,body,response,requireTeacher,throttle,username,verifyPassword,protec
 import {readSnapshot,writeSnapshot} from "./base.js";
 import {normalizeAttendance,sessionAt,attendanceLabel} from "../_lib/attendance.js";
 const enc=new TextEncoder(),dec=new TextDecoder(),COOKIE="et_legacy";
-function sameOrigin(request){
+export function sameOrigin(request){
  const origin=request.headers.get("Origin");
  // The old Safari may omit Origin on same-origin requests. The custom header
  // cannot be sent cross-origin without a CORS preflight (not allowed here).
@@ -11,7 +11,7 @@ function sameOrigin(request){
 function token(request){return (request.headers.get("Cookie")||"").match(/(?:^|;\s*)et_legacy=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1]||null}
 function scopedHash(value){return digest("tatame-legacy-session-v1|"+value)}
 function cookie(value,age=28800){return COOKIE+"="+value+"; Path=/api/legacy; HttpOnly; Secure; SameSite=Strict; Max-Age="+age}
-async function terminalSession(request,env){
+export async function terminalSession(request,env){
  const t=token(request);if(!t)return null;
  return env.DB.prepare("SELECT s.teacher_id FROM sessions s JOIN teachers t ON t.id=s.teacher_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND t.active=1").bind(await scopedHash(t)).first();
 }
@@ -27,22 +27,22 @@ function encodeCipher(value){
  for(let offset=0;offset<bytes.length;offset+=8192)s+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
  return btoa(s);
 }
-async function decrypt(envelope,key){
+export async function decrypt(envelope,key){
  const data=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(envelope.iv)},key,decodeCipher(envelope.data))));
  if(!Array.isArray(data.people)||!Array.isArray(data.logs))throw Error("Invalid base");
  return data;
 }
-async function encrypt(data,key,salt){
+export async function encrypt(data,key,salt){
  const iv=random(12),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(JSON.stringify(data)));
  return JSON.stringify({salt,iv:Array.from(iv),data:encodeCipher(cipher)});
 }
-async function snapshot(env){
+export async function snapshot(env){
  const r=await readSnapshot(env);if(!r.ok)return {error:r};
  const current=await r.json();
  if(!current.envelope||!current.revision)return {error:bad("Base ainda não configurada. Abra o painel do professor primeiro.",409)};
  return {revision:current.revision,envelope:JSON.parse(current.envelope)};
 }
-async function storedKey(env,envelope){
+export async function storedKey(env,envelope){
  const row=await env.DB.prepare("SELECT salt,iv,wrapped_key FROM legacy_terminal_key WHERE id=1").first();
  if(!row||row.salt!==JSON.stringify(envelope.salt))return null;
  return importKey(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(row.iv),additionalData:enc.encode(row.salt)},await wrapKey(env),unb64(row.wrapped_key)));
@@ -90,24 +90,30 @@ export function clock(now=new Date()){
  const m=Object.fromEntries(parts.map(p=>[p.type,p.value]));
  return {day:m.year+"-"+m.month+"-"+m.day,time:(m.hour==="24"?"00":m.hour)+":"+m.minute};
 }
+export function validDescriptor(v){return Array.isArray(v)&&v.length===128&&v.every(n=>typeof n==="number"&&Number.isFinite(n)&&Math.abs(n)<=2)&&v.some(n=>n!==0)}
+export function faceDistance(a,b){return Math.sqrt(a.reduce((n,x,i)=>n+(x-b[i])**2,0))}
+export function findFace(people,descriptor){
+ const matches=people.filter(p=>validDescriptor(p.face)).map(p=>({p,d:faceDistance(p.face,descriptor)})).sort((a,b)=>a.d-b.d);
+ return matches.length&&matches[0].d<0.45&&(!matches[1]||matches[1].d-matches[0].d>0.08)?[matches[0].p]:[];
+}
 export async function mark({request,env}){
  if(!sameOrigin(request))return bad("Origem não autorizada.",403);
  if(!await terminalSession(request,env))return bad("Sessão expirada. Peça ao professor para ativar o terminal.",401);
  if(!await throttle(request,env,"legacy-mark",150))return bad("Muitas tentativas. Aguarde alguns minutos.",429);
- const input=await body(request),cpf=input?.cpf;
- if(typeof cpf!=="string"||!/^[0-9]{11}$/.test(cpf))return bad("Digite os 11 números do CPF.");
+ const input=await body(request),cpf=input?.cpf,facial=input?.descriptor!==undefined;
+ if(facial?!validDescriptor(input.descriptor):typeof cpf!=="string"||!/^[0-9]{11}$/.test(cpf))return bad(facial?"Biometria inválida. Tente outra foto.":"Digite os 11 números do CPF.");
  const {day,time}=clock();
  for(let attempt=0;attempt<4;attempt++){
   const current=await snapshot(env);if(current.error)return current.error;
   const key=await storedKey(env,current.envelope);
   if(!key)return bad("Professor: reative o terminal antigo no painel.",409);
   const data=await decrypt(current.envelope,key);
-  const hits=data.people.filter(p=>String(p.cpf||"").replace(/\D/g,"")===cpf);
-  if(hits.length!==1)return bad("CPF não reconhecido. Procure o professor.",404);
+  const hits=facial?findFace(data.people,input.descriptor):data.people.filter(p=>String(p.cpf||"").replace(/\D/g,"")===cpf);
+  if(hits.length!==1)return bad(facial?"Rosto não reconhecido. Tente outra foto ou use o CPF.":"CPF não reconhecido. Procure o professor.",404);
   const p=hits[0],logs=normalizeAttendance(data.logs),sessionId=sessionAt(day,time,logs);
   const result={ok:true,firstName:String(p.name||"Aluno").trim().split(/\s+/)[0],session:attendanceLabel({sessionId})};
   if(logs.some(l=>l.id===p.id&&l.day===day&&l.sessionId===sessionId))return response({...result,duplicate:true});
-  data.logs=normalizeAttendance(logs.concat({id:p.id,day,time,method:"CPF",sessionId}));
+  data.logs=normalizeAttendance(logs.concat({id:p.id,day,time,method:facial?"Facial":"CPF",sessionId}));
   const written=await writeSnapshot(env,await encrypt(data,key,current.envelope.salt),current.revision);
   if(written.status===409)continue;
   if(!written.ok)return written;

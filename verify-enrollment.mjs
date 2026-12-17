@@ -1,0 +1,55 @@
+import {Miniflare} from 'miniflare';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import {initialAdminSQL} from './cloudflare/setup-admin.mjs';
+const secret='synthetic-vault-key-for-test-only-123456789092345';
+const mf=new Miniflare({modules:true,scriptPath:new URL('./cloudflare/worker.mjs',import.meta.url).pathname,modulesRules:[{type:'ESModule',include:['**/*.js','**/*.mjs']}],bindings:{TATAME_VAULT_KEY:secret},compatibilityDate:'2026-05-22',d1Databases:['DB']});
+const enc=new TextEncoder(),dec=new TextDecoder();
+try{
+ const db=await mf.getD1Database('DB');
+ for(const f of ['0001_auth.sql','0002_central.sql','0003_legacy_terminal.sql','0004_enrollment.sql'])await db.batch((await readFile('migrations/'+f,'utf8')).split(';').map(s=>s.trim()).filter(Boolean).map(s=>db.prepare(s)));
+ const input={username:'testadmin',password:'T3st!123'};
+ await db.prepare(await initialAdminSQL(input.username,'Test Admin',input.password)).run();
+ const call=(path,method='POST',data,headers={})=>mf.dispatchFetch('https://example.test'+path,{method,headers:{Origin:'https://example.test','Content-Type':'application/json','X-Tatame-Legacy':'1','X-Tatame-Enrollment':'1',...headers},...(data===undefined?{}:{body:JSON.stringify(data)})});
+ const admin=await call('/api/auth/login','POST',input);assert.equal(admin.status,200);
+ const auth={Cookie:admin.headers.get('Set-Cookie').split(';')[0]};
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const raw=crypto.getRandomValues(new Uint8Array(32)),key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+ const base={people:[{id:'a',name:'Aluno A',email:'private@invalid.test',belt:'Azul'},{id:'b',name:'Aluno B',cpf:'12345678909',face:Array(128).fill(.1)},{id:'c',name:'Aluno C',cpf:'11122233396'}],logs:[{id:'a',day:'2026-05-04',time:'07:12',method:'Importado'}]};
+ const envelope={salt:Array.from(salt),iv:Array.from(iv),data:Buffer.from(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(base)))).toString('base64')};
+ assert.equal((await call('/api/base','PUT',envelope,{...auth,'X-Tatame-Request':'central-v1','X-Tatame-Revision':'new'})).status,200);
+ assert.equal((await call('/api/legacy/setup','POST',{key:Buffer.from(raw).toString('base64url')},auth)).status,200);
+ const e=(path,data,headers)=>call('/api/enrollment/'+path,'POST',data,headers);
+ assert.equal((await e('admin/list',{})).status,401);
+ assert.equal((await e('admin/create',{id:'a'})).status,401);
+ assert.equal((await e('admin/list',{}, {...auth,Origin:'https://evil.test'})).status,403);
+ const list=await (await e('admin/list',{},auth)).json();assert.equal(list.students.length,3);assert(!JSON.stringify(list).includes('private@'));assert(!JSON.stringify(list).includes('12345678909'));
+ async function invite(id){const r=await e('admin/create',{id},auth);assert.equal(r.status,200);return (await r.json()).token;}
+ const old=await invite('a'),token=await invite('a');
+ assert.equal((await e('open',{token:old})).status,410);
+ const open=await e('open',{token});assert.equal(open.status,200);assert.deepEqual(await open.json(),{name:'Aluno A'});
+ assert.equal((await e('open',{token},{Origin:'https://evil.test'})).status,403);
+ const rows=await db.prepare('SELECT * FROM enrollment_invites').all();assert(!JSON.stringify(rows).includes(token));assert(!JSON.stringify(rows).includes('Aluno A'));
+ const photo="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCnRRRUHnn/2Q==";
+ const data={token,cpf:'52998224725',photo,privacy:true,face:Array.from({length:128},(_,i)=>i%2?.25:-.25),consent:true};
+ assert.equal((await e('submit',{...data,id:'b'})).status,400);
+ assert.equal((await e('submit',{...data,cpf:'12345678909'})).status,409);
+ assert.equal((await e('submit',{...data,cpf:'00000000000'})).status,400);
+ assert.equal((await e('submit',{...data,consent:false})).status,400);
+ assert.equal((await e('submit',{...data,photo:'data:image/jpeg;base64,AA=='})).status,400);
+ assert.equal((await e('submit',{...data,face:base.people[1].face})).status,409);
+ const results=await Promise.all([e('submit',data),e('submit',data)]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,410]);
+ assert.equal((await e('open',{token})).status,410);
+ assert.equal((await e('submit',data)).status,410);
+ async function baseNow(){const r=await call('/api/base','GET',undefined,auth),b=JSON.parse((await r.json()).envelope);return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(b.iv)},key,Buffer.from(b.data,'base64'))));}
+ const after=await baseNow();assert.equal(after.people[0].cpf,data.cpf);assert.equal(after.people[0].photo,photo);assert.deepEqual(after.people[0].face,data.face);assert.equal(after.people[0].email,base.people[0].email);assert.equal(after.people[0].belt,'Azul');assert.deepEqual(after.people[1],base.people[1]);assert.deepEqual(after.logs,base.logs);
+ const bToken=await invite('b');
+ assert.equal((await e('submit',{token:bToken,cpf:'11122233396',photo,privacy:true})).status,409);
+ assert.equal((await e('submit',{token:bToken,cpf:'12345678909',photo,privacy:true,face:Array(128).fill(-.1),consent:true})).status,409);
+ assert.equal((await e('submit',{token:bToken,cpf:'12345678909',photo,privacy:true})).status,200);
+ assert.deepEqual((await baseNow()).people[1].face,base.people[1].face);
+ const cToken=await invite('c');assert.equal((await e('admin/revoke',{id:'c'},auth)).status,200);assert.equal((await e('open',{token:cToken})).status,410);
+ const expired=await invite('c');await db.prepare('UPDATE enrollment_invites SET expires_at=unixepoch()-1 WHERE student_id=?').bind('c').run();assert.equal((await e('open',{token:expired})).status,410);
+ console.log('PASS invitations: admin authentication, origin, token hashing, private name only, reissue, one-time concurrent update, CPF/face collision, consent, preserved records, photo-only, revocation, expiry');
+}finally{await mf.dispose();}

@@ -17,6 +17,8 @@ self.addEventListener('fetch',event=>{
  if(req.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/api/'))return;
  const normalized=new URL(req.url);normalized.search='';normalized.hash='';
  const navigation=req.mode==='navigate',asset=urls.includes(normalized.href);
+ // Enrollment and invitation pages require live connectivity, never substitute the kiosk shell.
+ if(navigation&&/\/(cadastro|convites)\.html$/.test(url.pathname))return;
  if(!navigation&&!asset)return;
  event.respondWith((async()=>{
   try{const response=await timedNetwork(req);if(response.ok)return response}catch(e){}

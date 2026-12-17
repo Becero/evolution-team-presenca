@@ -33,18 +33,19 @@ export async function readSnapshot(env){
   if(!revision||!parts.results.length||parts.results.some(p=>p.revision!==revision))return bad("Base central inconsistente. Preserve o backup e contate o administrador.",503);
   return response({revision,envelope:parts.results.map(p=>p.payload).join("")});
 }
-export async function writeSnapshot(env,text,current){
+export async function writeSnapshot(env,text,current,invite=null){
  if(current!=="new"&&!/^[0-9a-f]{32}$/i.test(current||""))return bad("Versão inválida.",400);
  if(text===null||text.length>MAX)return bad("A base excedeu o limite de 12 MB.",413);
  if(!validEnvelope(text))return bad("O armazenamento só aceita uma base criptografada.",400);
  const revision=crypto.randomUUID().replace(/-/g,"");
  const statements=[
-  env.DB.prepare("UPDATE central_head SET revision=? WHERE id=1 AND revision=?").bind(revision,current),
+  invite?env.DB.prepare("UPDATE central_head SET revision=? WHERE id=1 AND revision=? AND EXISTS (SELECT 1 FROM enrollment_invites WHERE student_id=? AND token_hash=? AND consumed_at IS NULL AND expires_at>unixepoch())").bind(revision,current,invite.studentId,invite.tokenHash):env.DB.prepare("UPDATE central_head SET revision=? WHERE id=1 AND revision=?").bind(revision,current),
   env.DB.prepare("DELETE FROM central_parts WHERE EXISTS (SELECT 1 FROM central_head WHERE id=1 AND revision=?)").bind(revision)
  ];
  for(let offset=0,index=0;offset<text.length;offset+=CHUNK,index++){
   statements.push(env.DB.prepare("INSERT INTO central_parts(part_no,revision,payload) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM central_head WHERE id=1 AND revision=?)").bind(index,revision,text.slice(offset,offset+CHUNK),revision))
  }
+ if(invite)statements.push(env.DB.prepare("UPDATE enrollment_invites SET consumed_at=unixepoch() WHERE student_id=? AND token_hash=? AND EXISTS (SELECT 1 FROM central_head WHERE id=1 AND revision=?)").bind(invite.studentId,invite.tokenHash,revision));
  // D1 batch is transactional: a failed condition performs no writes to the snapshot.
  const result=await env.DB.batch(statements);
  if(result[0].meta.changes!==1)return bad("Outro dispositivo atualizou a base. Sincronize e tente novamente.",409);

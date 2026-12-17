@@ -8,7 +8,13 @@ import {onRequestPost as studentLogin} from "../functions/api/auth/student-login
 import {bad} from "../functions/_lib/auth.js";
 import * as legacy from "../functions/api/legacy.js";
 import * as legacyAdmin from "../functions/api/legacy-admin.js";
+import * as enrollment from "../functions/api/enrollment.js";
 const routes={
+ "/api/enrollment/admin/list":{POST:enrollment.list},
+ "/api/enrollment/admin/create":{POST:enrollment.create},
+ "/api/enrollment/admin/revoke":{POST:enrollment.revoke},
+ "/api/enrollment/open":{POST:enrollment.open},
+ "/api/enrollment/submit":{POST:enrollment.submit},
  "/api/legacy/admin/login":{POST:legacyAdmin.login},
  "/api/legacy/admin/logout":{POST:legacyAdmin.logout},
  "/api/legacy/admin/read":{GET:legacyAdmin.read},
